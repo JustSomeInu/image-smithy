@@ -1,0 +1,16 @@
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Frontend
+node_modules/
+dist/
+
+# Local settings
+.config.*.json
+.DS_Store
+*.AppImage
+*.tsbuildinfo
+
+# Locally collected installers
+release/
