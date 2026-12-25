@@ -1,12 +1,12 @@
-// Per-image straighten / crop / rotate / mirror. An edit is stored against the
-// upright, unrotated image (straighten, then crop, then rotate clockwise, then
+// Per-image hide / straighten / crop / rotate / mirror. An edit is stored against the
+// upright, unrotated image (hide, then straighten, then crop, then rotate clockwise, then
 // mirror), which is what `imaging/edit.rs` applies; "view" coordinates are what
 // the user sees. Where a function takes `w`×`h` of a crop, that is the size after
 // straightening (`straightSize`).
 
-import type { Crop, Edit } from "./types";
+import type { Crop, Edit, HiddenArea } from "./types";
 import { formatNumber } from "./format";
-import { msg, t } from "./i18n";
+import { msg, t, tn } from "./i18n";
 
 export const NO_EDIT: Edit = { crop: null, rotate: 0, flip: false };
 
@@ -18,7 +18,7 @@ export interface Rect {
   h: number;
 }
 
-export const isEdited = (e: Edit | undefined): boolean => !!e && (e.crop != null || !!e.straighten || e.rotate !== 0 || e.flip || e.adjust != null);
+export const isEdited = (e: Edit | undefined): boolean => !!e && (e.crop != null || !!e.straighten || !!e.hide?.length || e.rotate !== 0 || e.flip || e.adjust != null);
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const swapsSides = (e: Edit) => e.rotate === 90 || e.rotate === 270;
@@ -94,8 +94,10 @@ export const turn = (e: Edit, clockwise: boolean): Edit => ({ ...e, rotate: angl
 /** Mirror what is shown left to right, or top to bottom. */
 export const mirror = (e: Edit, vertical: boolean): Edit => ({ ...e, flip: !e.flip, rotate: angle(e.rotate + (vertical ? 180 : 0)) });
 
-/** CSS transform (origin 0 0) placing the whole `srcW`×`srcH` image, drawn at `scale`, so the kept area starts at 0,0. */
-export function viewTransform(e: Edit, srcW: number, srcH: number, scale: number): string {
+type Matrix = [number, number, number, number, number, number];
+
+/** From pixels of the whole `srcW`×`srcH` image to the kept area as shown: x' = a·x + c·y + tx, y' = b·x + d·y + ty. */
+function viewMatrix(e: Edit, srcW: number, srcH: number): Matrix {
   const [w, h] = straightSize(srcW, srcH, e);
   let [a, b, c, d, x, y] = [1, 0, 0, 1, 0, 0];
   if (e.rotate === 90) [a, b, c, d, x, y] = [0, 1, -1, 0, h, 0];
@@ -113,8 +115,61 @@ export function viewTransform(e: Edit, srcW: number, srcH: number, scale: number
     [x, y] = [x + a * dx + c * dy, y + b * dx + d * dy];
     [a, b, c, d] = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin];
   }
+  return [a, b, c, d, x, y];
+}
+
+/** CSS transform (origin 0 0) placing the whole `srcW`×`srcH` image, drawn at `scale`, so the kept area starts at 0,0. */
+export function viewTransform(e: Edit, srcW: number, srcH: number, scale: number): string {
+  const [a, b, c, d, x, y] = viewMatrix(e, srcW, srcH);
   const n = (v: number) => (Number.isInteger(v) ? v : v.toFixed(6));
   return `matrix(${n(a)}, ${n(b)}, ${n(c)}, ${n(d)}, ${n(x * scale)}, ${n(y * scale)})`;
+}
+
+// ------------------------------------------------------------ hidden areas
+
+/** A hidden area as shown: its centre and sides in pixels of the kept area, turned clockwise by `angle` degrees. */
+export interface ShownArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  angle: number;
+}
+
+/** Where a hidden area lies on what is shown of a `srcW`×`srcH` image. */
+export function areaToView(area: HiddenArea, srcW: number, srcH: number, e: Edit): ShownArea {
+  const [a, b, c, d, tx, ty] = viewMatrix(e, srcW, srcH);
+  const [px, py] = [area.cx * srcW, area.cy * srcH];
+  const [w, h] = [area.w * srcW, area.h * srcH];
+  const angle = area.angle + (e.straighten ?? 0);
+  return { x: a * px + c * py + tx, y: b * px + d * py + ty, w: swapsSides(e) ? h : w, h: swapsSides(e) ? w : h, angle: (e.flip ? -angle : angle) || 0 };
+}
+
+/** Inverse of `areaToView`. */
+export function areaFromView(v: ShownArea, srcW: number, srcH: number, e: Edit): Omit<HiddenArea, "style"> {
+  const [a, b, c, d, tx, ty] = viewMatrix(e, srcW, srcH);
+  const det = a * d - b * c;
+  const [x, y] = [v.x - tx, v.y - ty];
+  const [w, h] = swapsSides(e) ? [v.h, v.w] : [v.w, v.h];
+  return { cx: (d * x - c * y) / det / srcW, cy: (a * y - b * x) / det / srcH, w: w / srcW, h: h / srcH, angle: (e.flip ? -v.angle : v.angle) - (e.straighten ?? 0) || 0 };
+}
+
+/** The area between two points of a `w`×`h` view, or `null` when it is too small to be meant. */
+export function drawnArea([x0, y0]: [number, number], [x1, y1]: [number, number], w: number, h: number, least = 4): ShownArea | null {
+  const [l, r] = [clamp(Math.min(x0, x1), 0, w), clamp(Math.max(x0, x1), 0, w)];
+  const [o, u] = [clamp(Math.min(y0, y1), 0, h), clamp(Math.max(y0, y1), 0, h)];
+  return r - l < least || u - o < least ? null : { x: (l + r) / 2, y: (o + u) / 2, w: r - l, h: u - o, angle: 0 };
+}
+
+/** `v` moved, or with the corner at `sx`,`sy` (-1 or 1) dragged by `dx`,`dy` while the opposite one stays. */
+export function dragArea(v: ShownArea, corner: [number, number] | null, dx: number, dy: number, w: number, h: number): ShownArea {
+  if (!corner) return { ...v, x: clamp(v.x + dx, 0, w), y: clamp(v.y + dy, 0, h) };
+  const [sx, sy] = corner;
+  const [sin, cos] = [Math.sin((v.angle * Math.PI) / 180), Math.cos((v.angle * Math.PI) / 180)];
+  const nw = Math.max(4, v.w + sx * (dx * cos + dy * sin));
+  const nh = Math.max(4, v.h + sy * (dy * cos - dx * sin));
+  const [mx, my] = [(sx * (nw - v.w)) / 2, (sy * (nh - v.h)) / 2];
+  return { ...v, w: nw, h: nh, x: v.x + mx * cos - my * sin, y: v.y + mx * sin + my * cos };
 }
 
 // ---------------------------------------------------------------- cropping
@@ -201,6 +256,8 @@ export interface CopyParts {
   rotation: boolean;
   /** The image's own brightness, colour and sharpness, or that it has none. */
   adjust: boolean;
+  /** Hidden areas, added to those of the other image. */
+  hide?: boolean;
 }
 
 /** An edited image of `width`×`height` upright pixels. */
@@ -218,6 +275,10 @@ export function copyEdit(from: Edited, to: Edited, parts: CopyParts): Edit {
   let next: Edit = { ...to.edit };
   if (parts.rotation) next = straightenTo({ ...next, rotate: from.edit.rotate, flip: from.edit.flip }, viewAngle(from.edit));
   if (parts.adjust) next.adjust = from.edit.adjust;
+  if (parts.hide && from.edit.hide?.length) {
+    const own = next.hide ?? [];
+    next.hide = [...own, ...from.edit.hide.filter((a) => !own.some((o) => JSON.stringify(o) === JSON.stringify(a)))];
+  }
   if (!parts.crop) return next;
   if (!from.edit.crop) return { ...next, crop: null };
   const [fw, fh] = editedDimensions(from.width, from.height, { ...from.edit, crop: null });
@@ -242,6 +303,7 @@ export function describeEdit(e: Edit, w: number, h: number): string {
     if (e.rotate) parts.push(e.rotate === 180 ? t("rotated 180°") : e.rotate === 90 ? t("rotated 90° right") : t("rotated 90° left"));
     if (e.flip) parts.push(t("mirrored"));
   }
+  if (e.hide?.length) parts.push(tn(e.hide.length, "1 area hidden", "{n} areas hidden"));
   if (e.adjust) parts.push(t("own colors"));
   const text = parts.join(", ");
   return text ? text[0].toUpperCase() + text.slice(1) : "";

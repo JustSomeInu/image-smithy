@@ -87,8 +87,23 @@ export interface Crop {
   h: number;
 }
 
-/** One image's own edits: straighten, crop, then rotate clockwise, then mirror left to right. */
+export type HideStyle = "pixelate" | "blur" | "black";
+
+/** A box hidden for good, on the upright image as it is in its file. */
+export interface HiddenArea {
+  /** The centre and the length of the sides, as fractions of the image's width and height. */
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+  /** Clockwise turn in degrees, for boxes drawn on a straightened image. */
+  angle: number;
+  style: HideStyle;
+}
+
+/** One image's own edits: hide, straighten, crop, then rotate clockwise, then mirror left to right. */
 export interface Edit {
+  hide?: HiddenArea[];
   /** Degrees clockwise in tenths, within ±15; absent for none. */
   straighten?: number;
   crop: Crop | null;

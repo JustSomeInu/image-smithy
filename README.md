@@ -11,7 +11,7 @@
 - Removes the place, camera and other data stored in photos, unless told to keep them.
 - Fits pictures under a file size or a longest edge, and finds near-duplicates.
 - "Auto improve" gently corrects dull, dark or color-cast pictures and leaves good ones alone.
-- Advanced: before/after view, crop, rotate and straighten, brightness, contrast, white balance and sharpness
+- Advanced: before/after view, crop, rotate and straighten, hide faces and number plates, brightness, contrast, white balance and sharpness
   for all pictures or one, watermark, file name patterns, a watched folder, and what happens when
   everything is finished (sound, open the folder, sleep).
 - Speaks English and German (at the top right).

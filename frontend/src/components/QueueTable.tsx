@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ClipboardPaste, Crop, ImagePlus, Loader2, SlidersHorizontal, X } from "lucide-react";
+import { ClipboardPaste, Crop, EyeOff, ImagePlus, Loader2, SlidersHorizontal, X } from "lucide-react";
 import type { QueueItem, QueueSort, SortKey } from "../lib/types";
 import { describeEdit } from "../lib/edit";
 import { formatBytes, formatDelta, formatDims } from "../lib/format";
@@ -192,7 +192,7 @@ function Row({ item: it, top, cols, compact, narrow, current, selected, running,
           )}
           {it.edit && (
             <span className="flex-none text-accent" role="img" aria-label={t("Edited")} title={describeEdit(it.edit, p?.width ?? 0, p?.height ?? 0)}>
-              {it.edit.crop || it.edit.straighten || it.edit.rotate || it.edit.flip ? <Crop size={11} strokeWidth={1.5} /> : <SlidersHorizontal size={11} strokeWidth={1.5} />}
+              {it.edit.hide?.length ? <EyeOff size={11} strokeWidth={1.5} /> : it.edit.crop || it.edit.straighten || it.edit.rotate || it.edit.flip ? <Crop size={11} strokeWidth={1.5} /> : <SlidersHorizontal size={11} strokeWidth={1.5} />}
             </span>
           )}
         </span>

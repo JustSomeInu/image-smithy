@@ -1,5 +1,5 @@
 //! The conversion pipeline shared by the live preview and the batch runner:
-//! decode → bake orientation → straighten → crop / rotate → resize → adjust → watermark →
+//! decode → bake orientation → hide → straighten → crop / rotate → resize → adjust → watermark →
 //! encode → re-embed allowed metadata.
 //!
 //! Batches run on a dedicated rayon pool (called from `spawn_blocking`), can
@@ -960,6 +960,75 @@ pub(crate) mod tests {
             assert!(img.pixels().all(|p| p[0] > 150 && p[2] < 110), "{name}");
             assert!(read_exif(&out).is_none());
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// What a hidden area covers must not reach any output, by whichever way it is made.
+    #[test]
+    fn hidden_areas_never_leak() {
+        use crate::imaging::hide::{HideStyle, Hidden};
+        use exif::{experimental::Writer, Field, In, Tag, Value};
+        let dir = temp_dir("hide");
+        // Sideways as from a phone: 240×160 stored, 160×240 upright. The secret is bright red
+        // in the upright top left quarter, everything else is blue.
+        let upright = RgbImage::from_fn(160, 240, |x, y| if x < 80 && y < 120 { Rgb([250, 0, 0]) } else { Rgb([0, 0, 250]) });
+        let stored = DynamicImage::ImageRgb8(upright).rotate270();
+        let secret = b"\xFF\xD8THUMBNAIL\xFF\xD9";
+        let mut writer = Writer::new();
+        let fields = [
+            Field { tag: Tag::Orientation, ifd_num: In::PRIMARY, value: Value::Short(vec![6]) },
+            Field { tag: Tag::Model, ifd_num: In::PRIMARY, value: Value::Ascii(vec![b"X100".to_vec()]) },
+            Field { tag: Tag::MakerNote, ifd_num: In::PRIMARY, value: Value::Undefined(b"MAKERNOTE-PREVIEW".to_vec(), 0) },
+        ];
+        fields.iter().for_each(|f| writer.push_field(f));
+        writer.set_jpeg(secret, In::THUMBNAIL);
+        let mut exif = std::io::Cursor::new(Vec::new());
+        writer.write(&mut exif, true).unwrap();
+        let exif = exif.into_inner();
+        for (name, codec) in [("a.jpg", Codec::Jpeg), ("b.png", Codec::Png), ("c.webp", Codec::Webp)] {
+            let bytes = encoder::encode(&stored, codec, &EncodeSettings { quality: 95, ..Default::default() }).unwrap();
+            let mut bytes = embed(bytes, codec, Some(exif.clone()), None);
+            if codec == Codec::Jpeg {
+                // An XMP block with a preview, a comment, and a second picture after the end.
+                let xmp = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta>XMP-PREVIEW</x:xmpmeta>";
+                let mut block = vec![0xFF, 0xE1];
+                block.extend_from_slice(&(xmp.len() as u16 + 2).to_be_bytes());
+                block.extend_from_slice(xmp);
+                bytes.splice(2..2, block);
+                bytes.extend_from_slice(b"TRAILING-PREVIEW");
+            }
+            std::fs::write(dir.join(name), bytes).unwrap();
+        }
+        let sources: Vec<PathBuf> = ["a.jpg", "b.png", "c.webp"].iter().map(|n| dir.join(n)).collect();
+        for style in [HideStyle::Black, HideStyle::Pixelate, HideStyle::Blur] {
+            let edit = Edit { hide: vec![Hidden { cx: 0.25, cy: 0.25, w: 0.5, h: 0.5, angle: 0.0, style }], ..Default::default() };
+            for format in [OutputFormat::Original, OutputFormat::Jpeg, OutputFormat::Webp, OutputFormat::Png, OutputFormat::Jxl] {
+                for reencode in [false, true] {
+                    let settings = EncodeSettings { format, reencode, quality: 100, metadata: MetadataPolicy::Keep, preserve_icc: true, png_level: 0, ..Default::default() };
+                    let (summary, _) = run_edited(sources.clone(), edit.clone(), settings, Collision::Overwrite, true);
+                    assert_eq!((summary.done, summary.kept), (3, 0), "{style:?} {format:?}");
+                    for out in std::fs::read_dir(dir.join(DEFAULT_OUT_DIR)).unwrap().map(|f| f.unwrap().path()) {
+                        let bytes = std::fs::read(&out).unwrap();
+                        for needle in ["THUMBNAIL", "MAKERNOTE", "PREVIEW", "xmpmeta"] {
+                            assert!(!bytes.windows(needle.len()).any(|w| w == needle.as_bytes()), "{needle} in {out:?}");
+                        }
+                        let img = probe::load(&out).unwrap().image.to_rgb8();
+                        assert_eq!(img.dimensions(), (160, 240));
+                        // The plain red quarter turns into its own average only for the blurred kinds.
+                        if style == HideStyle::Black {
+                            assert!(img.pixels().all(|p| p[0] < 40), "{out:?}");
+                        }
+                    }
+                    let _ = std::fs::remove_dir_all(dir.join(DEFAULT_OUT_DIR));
+                }
+            }
+        }
+        // The preview goes the same way.
+        let src = probe::load(&sources[0]).unwrap();
+        let edit = Edit { hide: vec![Hidden { cx: 0.25, cy: 0.25, w: 0.5, h: 0.5, angle: 0.0, style: HideStyle::Black }], ..Default::default() };
+        let s = EncodeSettings { format: OutputFormat::Original, reencode: false, metadata: MetadataPolicy::Keep, ..Default::default() };
+        let strip = render(&src, &edit, &s, None, &|| false).unwrap();
+        assert!(strip.edited && image::load_from_memory(&strip.bytes).unwrap().to_rgb8().pixels().all(|p| p[0] < 40));
         let _ = std::fs::remove_dir_all(dir);
     }
 

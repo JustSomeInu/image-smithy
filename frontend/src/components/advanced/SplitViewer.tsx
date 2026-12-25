@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ImageOff, Loader2, MoveHorizontal } from "lucide-react";
 import * as ipc from "../../lib/ipc";
-import type { Edit, EncodeSettings, PreviewResult, PreviewSource, QueueItem } from "../../lib/types";
+import type { Edit, EncodeSettings, HideStyle, PreviewResult, PreviewSource, QueueItem } from "../../lib/types";
 import {
   NO_EDIT,
   cropPixels,
@@ -24,7 +24,8 @@ import { formatBytes, formatDelta, formatDims, formatMs } from "../../lib/format
 import { CopyReport } from "../CopyReport";
 import { Segmented } from "../ui/Segmented";
 import { CropOverlay } from "./CropOverlay";
-import { EditBar, type EditTargets } from "./EditBar";
+import { HideOverlay } from "./HideOverlay";
+import { EditBar, type EditTargets, type EditTool } from "./EditBar";
 import { msg, t } from "../../lib/i18n";
 import { tm } from "../../lib/messages";
 
@@ -56,7 +57,7 @@ interface Cropping {
 export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props) {
   const path = item && item.status !== "probing" && item.status !== "invalid" ? item.path : null;
   const [source, setSource] = useState<PreviewSource | null>(null);
-  const [encoded, setEncoded] = useState<{ result: PreviewResult; shapeKey: string } | null>(null);
+  const [encoded, setEncoded] = useState<{ result: PreviewResult; shapeKey: string; hideKey: string } | null>(null);
   const [loadingSource, setLoadingSource] = useState(false);
   const [encoding, setEncoding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,14 +70,19 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
   const edit = item?.edit ?? NO_EDIT;
   const [cropState, setCropping] = useState<Cropping | null>(null);
   const [copyParts, setCopyParts] = useState<CopyParts | null>(null);
-  const [straightening, setStraightening] = useState(false);
+  const [tool, setTool] = useState<EditTool | null>(null);
+  const [hideStyle, setHideStyle] = useState<HideStyle>("pixelate");
+  /** The selected hidden area. */
+  const [area, setArea] = useState<number | null>(null);
   const cropping = disabled ? null : cropState;
+  const hiding = tool === "hide" && !disabled && !cropping;
 
   // Load the selected source once per selection.
   useEffect(() => {
     setSource(null);
     setEncoded(null);
     setCropping(null);
+    setArea(null);
     setError(null);
     setPan({ x: 0, y: 0 });
     if (!path) return;
@@ -99,8 +105,9 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
   // Debounced in-memory encode whenever the settings or edits change (not while cropping).
   const settingsKey = JSON.stringify(settings);
   const editKey = JSON.stringify(edit);
-  const moved = { ...edit, adjust: undefined };
+  const moved = { ...edit, adjust: undefined, hide: undefined };
   const shapeKey = JSON.stringify(moved);
+  const hideKey = JSON.stringify(edit.hide ?? []);
   const paused = cropping != null;
   useEffect(() => {
     if (!path) return;
@@ -115,7 +122,7 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
         .then((w) => ipc.previewEncode(path, edit, w.settings, w.text, mine))
         .then((r) => {
           if (mine !== seq.current) return;
-          setEncoded({ result: r, shapeKey });
+          setEncoded({ result: r, shapeKey, hideKey });
           setError(null);
         })
         .catch((e) => {
@@ -170,7 +177,7 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
     setSplit(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)));
   };
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || !source || cropping) return;
+    if (e.button !== 0 || !source || cropping || hiding) return;
     const onHandle = (e.target as HTMLElement).closest("[data-handle]");
     const kind = onHandle || !pannable ? "split" : "pan";
     drag.current = { kind, x: e.clientX, y: e.clientY, pan };
@@ -254,8 +261,20 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
           onStartCrop={startCrop}
           parts={copyParts}
           onParts={setCopyParts}
-          straightening={straightening}
-          onStraightening={setStraightening}
+          tool={tool}
+          onTool={(next) => (setTool(next), setArea(null))}
+          hide={{
+            style: (area != null && edit.hide?.[area]?.style) || hideStyle,
+            onStyle: (style) => {
+              setHideStyle(style);
+              if (area != null && edit.hide?.[area]) onEdit({ ...edit, hide: edit.hide.map((a, i) => (i === area ? { ...a, style } : a)) });
+            },
+            onRemoveAll: () => {
+              const { hide: _, ...rest } = edit;
+              setArea(null);
+              onEdit(rest);
+            },
+          }}
           crop={
             cropping && {
               rect: cropRect,
@@ -272,7 +291,7 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
 
       <div
         ref={viewport}
-        className={`relative min-h-0 flex-1 overflow-hidden bg-bg ${cropping ? "" : pannable ? "cursor-grab active:cursor-grabbing" : "cursor-ew-resize"}`}
+        className={`relative min-h-0 flex-1 overflow-hidden bg-bg ${cropping || hiding ? "" : pannable ? "cursor-grab active:cursor-grabbing" : "cursor-ew-resize"}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
@@ -292,7 +311,7 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
               </div>
             )}
             {/* Until the encode is ready, the original fills both sides. */}
-            <div className="absolute inset-0" style={{ clipPath: result && !cropping ? `inset(0 ${(1 - split) * 100}% 0 0)` : undefined }}>
+            <div className="absolute inset-0" style={{ clipPath: result && !cropping ? `inset(0 ${(1 - (hiding ? 0 : split)) * 100}% 0 0)` : undefined }}>
               <div style={{ ...boxStyle, overflow: "hidden" }}>
                 <img
                   src={source.before}
@@ -304,7 +323,7 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
             </div>
           </>
         )}
-        {source && straightening && !cropping && (
+        {source && tool === "straighten" && !cropping && (
           <div className="pointer-events-none" style={boxStyle}>
             {[1, 2, 3, 4, 5].map((n) => (
               <div key={n}>
@@ -328,16 +347,34 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
             />
           </div>
         )}
+        {source && hiding && (
+          <div style={boxStyle}>
+            <HideOverlay
+              edit={edit}
+              onEdit={onEdit}
+              srcW={srcW}
+              srcH={srcH}
+              width={W}
+              height={H}
+              scale={scale}
+              style={hideStyle}
+              selected={area}
+              onSelect={setArea}
+              ready={result != null && encoded?.hideKey === hideKey}
+              onDone={() => setTool(null)}
+            />
+          </div>
+        )}
         {source && !cropping && (
           <>
-            <div data-handle className="absolute inset-y-0 z-10 w-4 -translate-x-1/2 cursor-ew-resize" style={{ left: `${split * 100}%` }}>
+            <div data-handle hidden={hiding} className="absolute inset-y-0 z-10 w-4 -translate-x-1/2 cursor-ew-resize" style={{ left: `${split * 100}%` }}>
               <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-accent" />
               <div className="absolute top-1/2 left-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-xs border border-accent bg-bg text-accent">
                 <MoveHorizontal size={14} strokeWidth={1.5} />
               </div>
             </div>
 
-            <span className="badge pointer-events-none absolute top-2 left-2 bg-bg">{t("Original")}</span>
+            {!hiding && <span className="badge pointer-events-none absolute top-2 left-2 bg-bg">{t("Original")}</span>}
             <span className={`badge pointer-events-none absolute top-2 right-2 ${!result ? "bg-bg" : result.over_target ? "warn bg-bg" : "accent"}`}>
               {t("Encoded")}{result ? ` · ${result.codec}` : ""}
               {/* The quality picked to fit the target file size. */}

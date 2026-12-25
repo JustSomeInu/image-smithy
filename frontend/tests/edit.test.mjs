@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { test } from "node:test";
 
@@ -156,4 +157,47 @@ test("straightening is copied with the rotation", () => {
   assert.equal(E.copyEdit(from, to, { crop: true, rotation: false }).straighten, undefined);
   assert.equal(E.copyEdit(to, { ...to, edit: from.edit }, { crop: false, rotation: true }).straighten, undefined);
   assert.equal(E.describeEdit(from.edit, W, H).split(", ")[1], "straightened by 3.0°");
+});
+
+// `hidden.json` is read by edit.rs as well, which checks the finished pixels.
+test("hidden areas are stored on the source and shown where they were drawn", () => {
+  const cases = JSON.parse(readFileSync(new URL("./hidden.json", import.meta.url), "utf8"));
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-4, `${a} ${b}`);
+  for (const { width, height, edit, drawn: [x, y, w, h] } of cases) {
+    const shownArea = { x: x + w / 2, y: y + h / 2, w, h, angle: 0 };
+    const stored = E.areaFromView(shownArea, width, height, edit);
+    const back = E.areaToView({ ...stored, style: "black" }, width, height, edit);
+    for (const k of ["cx", "cy", "w", "h", "angle"]) near(stored[k], edit.hide[0][k]);
+    for (const k of ["x", "y", "w", "h", "angle"]) near(back[k], shownArea[k]);
+  }
+});
+
+test("boxes are drawn, moved and resized around the opposite corner", () => {
+  assert.deepEqual(E.drawnArea([50, 80], [10, -20], W, H), { x: 30, y: 40, w: 40, h: 80, angle: 0 });
+  assert.equal(E.drawnArea([50, 80], [52, 200], W, H), null);
+  const a = { x: 100, y: 100, w: 80, h: 40, angle: 0 };
+  assert.deepEqual(E.dragArea(a, null, 10, -500, W, H), { ...a, x: 110, y: 0 });
+  assert.deepEqual(E.dragArea(a, [1, 1], 20, 10, W, H), { x: 110, y: 105, w: 100, h: 50, angle: 0 });
+  assert.deepEqual(E.dragArea(a, [-1, -1], 20, 10, W, H), { x: 110, y: 105, w: 60, h: 30, angle: 0 });
+  const corner = ({ x, y, w, h, angle }, sx, sy) => {
+    const [s, c] = [Math.sin((angle * Math.PI) / 180), Math.cos((angle * Math.PI) / 180)];
+    return [x + (sx * w * c - sy * h * s) / 2, y + (sx * w * s + sy * h * c) / 2];
+  };
+  const leaning = { ...a, angle: 12 };
+  const after = corner(E.dragArea(leaning, [1, -1], 33, -7, W, H), -1, 1);
+  corner(leaning, -1, 1).forEach((v, i) => assert.ok(Math.abs(v - after[i]) < 1e-9));
+});
+
+test("hidden areas are copied only when asked, and never taken away by it", () => {
+  const hide = [{ cx: 0.5, cy: 0.5, w: 0.1, h: 0.1, angle: 0, style: "blur" }];
+  const own = [{ ...hide[0], cx: 0.2 }];
+  const from = { edit: { ...E.NO_EDIT, hide }, width: W, height: H };
+  const to = { edit: { ...E.NO_EDIT, hide: own }, width: W, height: H };
+  const parts = { crop: true, rotation: true, adjust: true };
+  assert.ok(E.isEdited(from.edit));
+  assert.equal(E.describeEdit(from.edit, W, H), "1 area hidden");
+  assert.deepEqual(E.copyEdit(from, to, parts).hide, own);
+  assert.deepEqual(E.copyEdit(from, to, { ...parts, hide: true }).hide, [...own, ...hide]);
+  assert.deepEqual(E.copyEdit(from, from, { ...parts, hide: true }).hide, hide);
+  assert.deepEqual(E.copyEdit({ ...from, edit: E.NO_EDIT }, to, { ...parts, hide: true }).hide, own);
 });

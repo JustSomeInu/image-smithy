@@ -6,6 +6,7 @@ pub mod duplicates;
 pub mod edit;
 pub mod encoder;
 pub mod heic;
+pub mod hide;
 pub mod jxl;
 pub mod metadata;
 pub mod orientation;

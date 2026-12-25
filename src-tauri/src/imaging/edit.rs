@@ -1,5 +1,5 @@
-//! Per-image straightening, crop, rotation and mirroring, applied to
-//! the upright pixels (after the EXIF orientation is baked in, so it is never
+//! Per-image hidden areas, straightening, crop, rotation and mirroring, applied
+//! to the upright pixels (after the EXIF orientation is baked in, so it is never
 //! applied twice), and the image's own brightness, colour and sharpness.
 
 use std::borrow::Cow;
@@ -8,6 +8,7 @@ use image::{DynamicImage, GenericImageView};
 use serde::Deserialize;
 
 use super::adjust::Adjust;
+use super::hide::{self, Hidden};
 use super::straighten;
 
 /// A crop in fractions (0–1) of the upright, straightened, unrotated image, so it means the
@@ -20,10 +21,11 @@ pub struct Crop {
     pub h: f64,
 }
 
-/// Applied in this order: straighten, crop, rotate clockwise, mirror left to right.
+/// Applied in this order: hide, straighten, crop, rotate clockwise, mirror left to right.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Edit {
+    pub hide: Vec<Hidden>,
     /// Degrees clockwise, within ±15.
     pub straighten: f64,
     pub crop: Option<Crop>,
@@ -51,11 +53,15 @@ impl Edit {
     /// Whether this edit moves or removes pixels of a `w`×`h` image.
     pub fn changes(&self, w: u32, h: u32) -> bool {
         let straight = straighten::sound_angle(self.straighten) != 0.0;
-        straight || self.flip || !self.rotate.is_multiple_of(360) || self.crop_pixels(w, h).is_some()
+        // Hiding counts wherever the box is, so that the original is never used in its place.
+        !self.hide.is_empty() || straight || self.flip || !self.rotate.is_multiple_of(360) || self.crop_pixels(w, h).is_some()
     }
 
     pub fn apply(&self, img: &DynamicImage) -> DynamicImage {
         let mut img = Cow::Borrowed(img);
+        if !self.hide.is_empty() {
+            hide::apply(img.to_mut(), &self.hide);
+        }
         if straighten::sound_angle(self.straighten) != 0.0 {
             img = Cow::Owned(straighten::straighten(&img, self.straighten));
         }
@@ -134,8 +140,39 @@ mod tests {
         assert!(!Edit { straighten: 0.04, ..Default::default() }.changes(400, 300));
     }
 
+    /// Boxes as the UI stores them (checked in edit.test.mjs) end up where they were drawn.
+    #[test]
+    fn hidden_areas_cover_what_the_user_saw() {
+        #[derive(Deserialize)]
+        struct Case {
+            width: u32,
+            height: u32,
+            edit: Edit,
+            /// Left, top, width and height on the finished picture.
+            drawn: [f64; 4],
+        }
+        let cases: Vec<Case> = serde_json::from_str(include_str!("../../../frontend/tests/hidden.json")).unwrap();
+        assert!(cases.len() > 20);
+        for (n, c) in cases.iter().enumerate() {
+            let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(c.width, c.height, Rgb([255; 3])));
+            let out = c.edit.apply(&img);
+            // Halved as well, as a resize would.
+            for (out, by) in [(out.clone(), 1.0), (out.resize_exact(out.width() / 2, out.height() / 2, image::imageops::FilterType::Lanczos3), 2.0)] {
+                let [x, y, w, h] = c.drawn.map(|v| v / by);
+                for (px, py, p) in out.to_rgb8().enumerate_pixels() {
+                    let (px, py) = (px as f64 + 0.5, py as f64 + 0.5);
+                    let depth = (px - x).min(x + w - px).min(py - y).min(y + h - py);
+                    assert!(depth < 2.5 || p[0] < 12, "case {n}: {px},{py} shows {p:?}");
+                    assert!(depth > -4.0 || p[0] > 243, "case {n}: {px},{py} is covered");
+                }
+            }
+        }
+    }
+
     #[test]
     fn only_real_changes_count() {
+        let outside = Hidden { cx: 5.0, cy: 5.0, w: 0.1, h: 0.1, angle: 0.0, style: Default::default() };
+        assert!(Edit { hide: vec![outside], ..Default::default() }.changes(6, 4));
         assert!(!Edit::default().changes(6, 4));
         let full = Crop { x: 0.0, y: 0.0, w: 1.0, h: 1.0 };
         assert!(!Edit { crop: Some(full), ..Default::default() }.changes(6, 4));
