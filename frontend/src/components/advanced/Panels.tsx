@@ -12,7 +12,7 @@ import { Slider } from "../ui/Slider";
 import { Chip } from "../ui/Chip";
 import { NumberInput } from "../ui/NumberInput";
 import { AutoImprove, FormatControl, QualityControl, type SettingsProps } from "../controls";
-import { msg, t, type Language } from "../../lib/i18n";
+import { msg, t } from "../../lib/i18n";
 
 function Field({ label, note, children }: { label: string; note?: string; children: React.ReactNode }) {
   return (
@@ -600,34 +600,19 @@ export function WhenDonePanel({ config, onConfig }: { config: AppConfig; onConfi
   );
 }
 
-// ---------------------------------------------------------------- language
+// ----------------------------------------------------------------- updates
 
-interface LanguageProps {
-  language: Language;
-  onLanguage: (l: Language) => void;
+interface UpdatesProps {
   config: AppConfig;
   onConfig: (patch: Partial<AppConfig>) => void;
 }
 
-export function LanguagePanel({ language, onLanguage, config, onConfig }: LanguageProps) {
+export function UpdatesPanel({ config, onConfig }: UpdatesProps) {
   return (
-    <Section title={t("Language")}>
-      <Segmented<Language>
-        label={t("Language of the app")}
-        full
-        value={language}
-        options={[
-          { value: "auto", label: t("Automatic") },
-          { value: "en", label: "English" },
-          { value: "de", label: "Deutsch" },
-        ]}
-        onChange={onLanguage}
-      />
-      <div className="mt-2">
-        <Chip checked={config.update_notice} onChange={(update_notice) => onConfig({ update_notice })} title={t("Asks GitHub once at each start. Nothing is installed.")}>
-          {t("Tell me about new versions")}
-        </Chip>
-      </div>
+    <Section title={t("Updates")}>
+      <Chip checked={config.update_notice} onChange={(update_notice) => onConfig({ update_notice })} title={t("Asks GitHub once at each start. Nothing is installed.")}>
+        {t("Tell me about new versions")}
+      </Chip>
     </Section>
   );
 }

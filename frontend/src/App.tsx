@@ -499,6 +499,8 @@ export default function App() {
           running={running}
           cores={cores}
           updateNotice={config.update_notice}
+          language={language}
+          onLanguage={chooseLanguage}
         />
 
         <main className="flex min-h-0 flex-1 gap-3 p-3">
@@ -527,8 +529,6 @@ export default function App() {
                 }}
                 gpsCount={gpsCount}
                 watchStatus={watchStatus}
-                language={language}
-                onLanguage={chooseLanguage}
                 disabled={running}
                 total={queue.items.length}
                 index={selectedId ? (queue.index.get(selectedId) ?? 0) + 1 : 1}

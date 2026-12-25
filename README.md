@@ -14,7 +14,7 @@
 - Advanced: before/after view, crop and rotate, brightness, contrast, white balance and sharpness
   for all pictures or one, watermark, file name patterns, a watched folder, and what happens when
   everything is finished (sound, open the folder, sleep).
-- Speaks English and German (Advanced › Language).
+- Speaks English and German (at the top right).
 
 Originals are never overwritten. Results go to a folder `img-forge-out` next to them, or to a folder
 of your choice.

@@ -4,7 +4,8 @@ import { modHint } from "../lib/shortcuts";
 import { formatCount } from "../lib/format";
 import { UpdateNotice } from "./UpdateNotice";
 import { PresetControl } from "./PresetControl";
-import { t, tn } from "../lib/i18n";
+import { LanguageSelect } from "./LanguageSelect";
+import { t, tn, type Language } from "../lib/i18n";
 
 interface Props {
   mode: Mode;
@@ -30,6 +31,8 @@ interface Props {
   running: boolean;
   cores: number;
   updateNotice: boolean;
+  language: Language;
+  onLanguage: (l: Language) => void;
 }
 
 const ICON = { size: 14, strokeWidth: 1.5 } as const;
@@ -60,6 +63,7 @@ export function Toolbar(p: Props) {
             </span>
           )}
           <span className="badge num">{t("{n} queued", { n: formatCount(p.count) })}</span>
+          <LanguageSelect value={p.language} onChange={p.onLanguage} />
         </div>
       </div>
 

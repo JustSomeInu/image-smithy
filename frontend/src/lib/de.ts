@@ -338,7 +338,7 @@ export const de: Record<string, string> = {
   "Only when every image went well, with 30 seconds to cancel": "Nur wenn alle Bilder gelungen sind, mit 30 Sekunden zum Abbrechen",
   "Put the computer to sleep": "Computer in den Ruhezustand versetzen",
   "After a batch started by hand, not for the watch folder.": "Nur nach „Umwandeln“, nicht für den überwachten Ordner.",
-  Language: "Sprache",
+  Updates: "Updates",
   "Language of the app": "Sprache der App",
   Automatic: "Automatisch",
   // Viewer

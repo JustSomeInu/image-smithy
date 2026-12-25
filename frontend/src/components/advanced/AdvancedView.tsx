@@ -1,8 +1,7 @@
 import type { AppConfig, Edit, EncodeSettings, QueueItem, WatchStatus } from "../../lib/types";
 import type { EditTargets } from "./EditBar";
 import { SplitViewer } from "./SplitViewer";
-import { AdjustPanel, EncoderPanel, MetadataPanel, NamingPanel, OutputPanel, ResizePanel, WatchPanel, WatermarkPanel, WhenDonePanel, LanguagePanel } from "./Panels";
-import type { Language } from "../../lib/i18n";
+import { AdjustPanel, EncoderPanel, MetadataPanel, NamingPanel, OutputPanel, ResizePanel, WatchPanel, WatermarkPanel, WhenDonePanel, UpdatesPanel } from "./Panels";
 
 export interface AdvancedViewProps {
   item: QueueItem | null;
@@ -14,15 +13,13 @@ export interface AdvancedViewProps {
   targets: EditTargets;
   gpsCount: number;
   watchStatus: WatchStatus | null;
-  language: Language;
-  onLanguage: (l: Language) => void;
   disabled: boolean;
   index: number;
   total: number;
 }
 
 /** Split viewer in the middle, numbered parameter panels on the right. */
-export function AdvancedView({ item, config, onSettings, onConfig, onEdit, targets, gpsCount, watchStatus, language, onLanguage, disabled, index, total }: AdvancedViewProps) {
+export function AdvancedView({ item, config, onSettings, onConfig, onEdit, targets, gpsCount, watchStatus, disabled, index, total }: AdvancedViewProps) {
   const props = { settings: config.settings, onChange: onSettings, disabled };
   return (
     <>
@@ -37,7 +34,7 @@ export function AdvancedView({ item, config, onSettings, onConfig, onEdit, targe
         <NamingPanel config={config} onConfig={onConfig} disabled={disabled} item={item} index={index} total={total} />
         <WatchPanel config={config} onConfig={onConfig} status={watchStatus} />
         <WhenDonePanel config={config} onConfig={onConfig} />
-        <LanguagePanel language={language} onLanguage={onLanguage} config={config} onConfig={onConfig} />
+        <UpdatesPanel config={config} onConfig={onConfig} />
       </aside>
     </>
   );
