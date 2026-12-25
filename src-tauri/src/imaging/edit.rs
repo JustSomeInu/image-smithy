@@ -1,13 +1,16 @@
-//! Per-image crop, rotation and mirroring, applied to the upright pixels
-//! (after the EXIF orientation is baked in, so it is never applied twice), and
-//! the image's own brightness, colour and sharpness.
+//! Per-image straightening, crop, rotation and mirroring, applied to
+//! the upright pixels (after the EXIF orientation is baked in, so it is never
+//! applied twice), and the image's own brightness, colour and sharpness.
+
+use std::borrow::Cow;
 
 use image::{DynamicImage, GenericImageView};
 use serde::Deserialize;
 
 use super::adjust::Adjust;
+use super::straighten;
 
-/// A crop in fractions (0–1) of the upright, unrotated image, so it means the
+/// A crop in fractions (0–1) of the upright, straightened, unrotated image, so it means the
 /// same for the preview and the batch.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct Crop {
@@ -17,10 +20,12 @@ pub struct Crop {
     pub h: f64,
 }
 
-/// Applied in this order: crop, rotate clockwise, mirror left to right.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+/// Applied in this order: straighten, crop, rotate clockwise, mirror left to right.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Edit {
+    /// Degrees clockwise, within ±15.
+    pub straighten: f64,
     pub crop: Option<Crop>,
     /// 0, 90, 180 or 270 degrees clockwise.
     pub rotate: u16,
@@ -45,14 +50,19 @@ impl Edit {
 
     /// Whether this edit moves or removes pixels of a `w`×`h` image.
     pub fn changes(&self, w: u32, h: u32) -> bool {
-        self.flip || !self.rotate.is_multiple_of(360) || self.crop_pixels(w, h).is_some()
+        let straight = straighten::sound_angle(self.straighten) != 0.0;
+        straight || self.flip || !self.rotate.is_multiple_of(360) || self.crop_pixels(w, h).is_some()
     }
 
     pub fn apply(&self, img: &DynamicImage) -> DynamicImage {
+        let mut img = Cow::Borrowed(img);
+        if straighten::sound_angle(self.straighten) != 0.0 {
+            img = Cow::Owned(straighten::straighten(&img, self.straighten));
+        }
         let (w, h) = img.dimensions();
         let cropped = match self.crop_pixels(w, h) {
             Some((x, y, cw, ch)) => img.crop_imm(x, y, cw, ch),
-            None => img.clone(),
+            None => img.into_owned(),
         };
         let rotated = match self.rotate % 360 {
             90 => cropped.rotate90(),
@@ -108,6 +118,20 @@ mod tests {
             let out = Edit { crop: Some(crop), ..Default::default() }.apply(&sample());
             assert!(out.width() >= 1 && out.height() >= 1 && out.width() <= 6 && out.height() <= 4);
         }
+    }
+
+    #[test]
+    fn straightens_before_the_crop() {
+        let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(400, 300, Rgb([9, 9, 9])));
+        let (w, h) = straighten::size(400, 300, 5.0);
+        for (rotate, dims) in [(0, (w, h)), (90, (h, w))] {
+            let edit = Edit { straighten: 5.0, rotate, ..Default::default() };
+            assert!(edit.changes(400, 300));
+            assert_eq!(edit.apply(&img).dimensions(), dims);
+        }
+        let half = Crop { x: 0.5, y: 0.0, w: 0.5, h: 1.0 };
+        assert_eq!(Edit { straighten: -5.0, crop: Some(half), ..Default::default() }.apply(&img).dimensions(), ((w as f64 / 2.0).round() as u32, h));
+        assert!(!Edit { straighten: 0.04, ..Default::default() }.changes(400, 300));
     }
 
     #[test]

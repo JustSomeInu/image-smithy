@@ -117,3 +117,43 @@ test("own colours count as an edit and are copied only when asked", () => {
   assert.equal(E.copyEdit(from, to, { crop: true, rotation: true, adjust: false }).adjust, undefined);
   assert.ok(!E.isEdited(E.copyEdit(to, { ...to, edit: own }, { crop: false, rotation: false, adjust: true })));
 });
+
+test("straightening keeps the middle, the shape and no empty corners", () => {
+  for (const e of all) {
+    for (const degrees of [-15, -2.3, 0.1, 7.5, 15]) {
+      const s = E.straightenTo(e, degrees);
+      assert.equal(E.viewAngle(s), degrees);
+      const [w, h] = E.editedDimensions(W, H, s);
+      const [bw, bh] = E.straightSize(W, H, s);
+      assert.ok(bw < W && bh < H && Math.abs(bw / bh - W / H) < 0.01);
+      // The centre stays; the corners of the source lie outside what is shown.
+      const near = (a, b) => assert.ok(Math.abs(a[0] - b[0]) < 0.01 && Math.abs(a[1] - b[1]) < 0.01, `${a} ${b}`);
+      near(shown(s, W / 2, H / 2), [w / 2, h / 2]);
+      for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) {
+        const [vx, vy] = shown(s, x, y);
+        assert.ok(vx < 0.01 || vx > w - 0.01 || vy < 0.01 || vy > h - 0.01);
+      }
+      // Clockwise as seen, whichever way the image was turned and mirrored before.
+      const lean = (e) => Math.atan2(...[1, 0].map((i) => shown(e, 200, 100)[i] - shown(e, 100, 100)[i]));
+      near([(((lean(s) - lean(e)) * 180) / Math.PI + 540) % 360 - 180, 0], [degrees, 0]);
+    }
+  }
+  // The same as in straighten.rs.
+  assert.deepEqual([[4000, 3000, 5], [4031, 3023, -7.3], [90, 700, 15]].map(([w, h, a]) => E.straightSize(w, h, { ...E.NO_EDIT, straighten: a })), [[3595,2696],[3471,2603],[30,234]]);
+  assert.deepEqual(E.straightenTo(E.straightenTo(E.NO_EDIT, 5), 0), E.NO_EDIT);
+  assert.ok(E.isEdited(E.straightenTo(E.NO_EDIT, 0.1)));
+  assert.equal(E.viewAngle(E.mirror(E.straightenTo(E.NO_EDIT, 4), false)), -4);
+});
+
+test("straightening is copied with the rotation", () => {
+  const from = { edit: E.straightenTo({ ...E.NO_EDIT, crop: { x: 0, y: 0, w: 0.5, h: 0.5 } }, 3), width: W, height: H };
+  const to = { edit: E.NO_EDIT, width: 1200, height: 800 };
+  const both = E.copyEdit(from, to, { crop: true, rotation: true });
+  assert.equal(both.straighten, 3);
+  const [w, h] = E.straightSize(1200, 800, both);
+  const c = E.cropPixels(both, w, h);
+  assert.ok(c.x === 0 && c.y === 0 && Math.abs(c.w - w / 2) <= 1 && Math.abs(c.h - h / 2) <= 1);
+  assert.equal(E.copyEdit(from, to, { crop: true, rotation: false }).straighten, undefined);
+  assert.equal(E.copyEdit(to, { ...to, edit: from.edit }, { crop: false, rotation: true }).straighten, undefined);
+  assert.equal(E.describeEdit(from.edit, W, H).split(", ")[1], "straightened by 3.0°");
+});

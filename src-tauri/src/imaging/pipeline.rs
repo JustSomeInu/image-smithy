@@ -1,5 +1,5 @@
 //! The conversion pipeline shared by the live preview and the batch runner:
-//! decode → bake orientation → crop / rotate → resize → adjust → watermark →
+//! decode → bake orientation → straighten → crop / rotate → resize → adjust → watermark →
 //! encode → re-embed allowed metadata.
 //!
 //! Batches run on a dedicated rayon pool (called from `spawn_blocking`), can
@@ -745,7 +745,7 @@ pub(crate) mod tests {
         let emit: Emit = Arc::new(move |name: &str, payload| sink.lock().unwrap().push(json!({ "event": name, "payload": payload })));
         let pool = rayon::ThreadPoolBuilder::new().num_threads(2).build().unwrap();
         let req = BatchRequest {
-            items: items.iter().enumerate().map(|(i, p)| BatchItem { id: i.to_string(), path: p.to_string_lossy().into(), edit, out_dir: None }).collect(),
+            items: items.iter().enumerate().map(|(i, p)| BatchItem { id: i.to_string(), path: p.to_string_lossy().into(), edit: edit.clone(), out_dir: None }).collect(),
             settings,
             watermark_text: None,
             output_dir: None,
@@ -952,7 +952,7 @@ pub(crate) mod tests {
         let strip = EncodeSettings { format: OutputFormat::Original, reencode: false, quality: 20, ..Default::default() };
         let png = EncodeSettings { format: OutputFormat::Png, ..Default::default() };
         for (settings, name) in [(strip, "phone.jpg"), (png, "phone.png")] {
-            let (summary, events) = run_edited(vec![src.clone()], edit, settings, Collision::Overwrite, true);
+            let (summary, events) = run_edited(vec![src.clone()], edit.clone(), settings, Collision::Overwrite, true);
             assert_eq!((summary.done, summary.kept), (1, 0), "{events:?}");
             let out = std::fs::read(dir.join(DEFAULT_OUT_DIR).join(name)).unwrap();
             let img = image::load_from_memory(&out).unwrap().to_rgb8();

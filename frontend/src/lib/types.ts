@@ -79,7 +79,7 @@ export interface EncodeSettings {
   adjust: Adjust;
 }
 
-/** A crop in fractions (0–1) of the upright, unrotated image. */
+/** A crop in fractions (0–1) of the upright, straightened, unrotated image. */
 export interface Crop {
   x: number;
   y: number;
@@ -87,8 +87,10 @@ export interface Crop {
   h: number;
 }
 
-/** One image's own edits: crop, then rotate clockwise, then mirror left to right. */
+/** One image's own edits: straighten, crop, then rotate clockwise, then mirror left to right. */
 export interface Edit {
+  /** Degrees clockwise in tenths, within ±15; absent for none. */
+  straighten?: number;
   crop: Crop | null;
   rotate: 0 | 90 | 180 | 270;
   flip: boolean;

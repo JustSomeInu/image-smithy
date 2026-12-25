@@ -1,8 +1,11 @@
-// Per-image crop / rotate / mirror. An edit is stored against the upright,
-// unrotated image (crop, then rotate clockwise, then mirror), which is what
-// `imaging/edit.rs` applies; "view" coordinates are what the user sees.
+// Per-image straighten / crop / rotate / mirror. An edit is stored against the
+// upright, unrotated image (straighten, then crop, then rotate clockwise, then
+// mirror), which is what `imaging/edit.rs` applies; "view" coordinates are what
+// the user sees. Where a function takes `w`×`h` of a crop, that is the size after
+// straightening (`straightSize`).
 
 import type { Crop, Edit } from "./types";
+import { formatNumber } from "./format";
 import { msg, t } from "./i18n";
 
 export const NO_EDIT: Edit = { crop: null, rotate: 0, flip: false };
@@ -15,11 +18,32 @@ export interface Rect {
   h: number;
 }
 
-export const isEdited = (e: Edit | undefined): boolean => !!e && (e.crop != null || e.rotate !== 0 || e.flip || e.adjust != null);
+export const isEdited = (e: Edit | undefined): boolean => !!e && (e.crop != null || !!e.straighten || e.rotate !== 0 || e.flip || e.adjust != null);
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const swapsSides = (e: Edit) => e.rotate === 90 || e.rotate === 270;
 const angle = (deg: number) => (((deg % 360) + 360) % 360) as Edit["rotate"];
+
+export const MAX_STRAIGHTEN = 15;
+
+/** Size of a `w`×`h` image once straightened: the largest area of its shape without empty corners. Mirror of `straighten::size`. */
+export function straightSize(w: number, h: number, e: Edit): [number, number] {
+  if (!e.straighten) return [w, h];
+  const angle = (Math.abs(e.straighten) * Math.PI) / 180;
+  const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+  const k = Math.min(w / (w * cos + h * sin), h / (w * sin + h * cos));
+  return [Math.max(1, Math.floor(w * k)), Math.max(1, Math.floor(h * k))];
+}
+
+/** The angle as it is seen: a mirrored image leans the other way. */
+export const viewAngle = (e: Edit): number => (e.straighten ? (e.flip ? -e.straighten : e.straighten) : 0);
+
+/** Straighten what is shown to `degrees` clockwise; 0 removes it. */
+export function straightenTo(e: Edit, degrees: number): Edit {
+  const { straighten: _, ...rest } = e;
+  const angle = Math.round(clamp(degrees, -MAX_STRAIGHTEN, MAX_STRAIGHTEN) * 10) / 10;
+  return angle ? { ...rest, straighten: e.flip ? -angle : angle } : rest;
+}
 
 /** The kept area of a `w`×`h` image. Mirror of `Edit::crop_pixels`. */
 export function cropPixels(e: Edit, w: number, h: number): Rect {
@@ -35,7 +59,7 @@ export function cropPixels(e: Edit, w: number, h: number): Rect {
 
 /** Size of a `w`×`h` image once edited (before any resize). */
 export function editedDimensions(w: number, h: number, e: Edit = NO_EDIT): [number, number] {
-  const c = cropPixels(e, w, h);
+  const c = cropPixels(e, ...straightSize(w, h, e));
   return swapsSides(e) ? [c.h, c.w] : [c.w, c.h];
 }
 
@@ -43,7 +67,7 @@ export function editedDimensions(w: number, h: number, e: Edit = NO_EDIT): [numb
 const toCrop = (r: Rect, w: number, h: number): Crop | null =>
   r.w >= w && r.h >= h ? null : { x: r.x / w, y: r.y / h, w: r.w / w, h: r.h / h };
 
-/** A rectangle of the `w`×`h` upright image as it lies in the turned view. */
+/** A rectangle of the `w`×`h` straightened image as it lies in the turned view. */
 export function toView(r: Rect, w: number, h: number, e: Edit): Rect {
   let v: Rect = r;
   if (e.rotate === 90) v = { x: h - r.y - r.h, y: r.x, w: r.h, h: r.w };
@@ -70,15 +94,27 @@ export const turn = (e: Edit, clockwise: boolean): Edit => ({ ...e, rotate: angl
 /** Mirror what is shown left to right, or top to bottom. */
 export const mirror = (e: Edit, vertical: boolean): Edit => ({ ...e, flip: !e.flip, rotate: angle(e.rotate + (vertical ? 180 : 0)) });
 
-/** CSS transform (origin 0 0) placing the whole `w`×`h` image, drawn at `scale`, so the kept area starts at 0,0. */
-export function viewTransform(e: Edit, w: number, h: number, scale: number): string {
+/** CSS transform (origin 0 0) placing the whole `srcW`×`srcH` image, drawn at `scale`, so the kept area starts at 0,0. */
+export function viewTransform(e: Edit, srcW: number, srcH: number, scale: number): string {
+  const [w, h] = straightSize(srcW, srcH, e);
   let [a, b, c, d, x, y] = [1, 0, 0, 1, 0, 0];
   if (e.rotate === 90) [a, b, c, d, x, y] = [0, 1, -1, 0, h, 0];
   else if (e.rotate === 180) [a, b, c, d, x, y] = [-1, 0, 0, -1, w, h];
   else if (e.rotate === 270) [a, b, c, d, x, y] = [0, -1, 1, 0, 0, w];
   if (e.flip) [a, c, x] = [-a, -c, (swapsSides(e) ? h : w) - x];
   const kept = toView(cropPixels(e, w, h), w, h, e);
-  return `matrix(${a}, ${b}, ${c}, ${d}, ${(x - kept.x) * scale}, ${(y - kept.y) * scale})`;
+  [x, y] = [x - kept.x, y - kept.y];
+  if (e.straighten) {
+    // First turned around the centre, which stays the centre.
+    const angle = (e.straighten * Math.PI) / 180;
+    const [sin, cos] = [Math.sin(angle), Math.cos(angle)];
+    const dx = w / 2 - (srcW / 2) * cos + (srcH / 2) * sin;
+    const dy = h / 2 - (srcW / 2) * sin - (srcH / 2) * cos;
+    [x, y] = [x + a * dx + c * dy, y + b * dx + d * dy];
+    [a, b, c, d] = [a * cos + c * sin, b * cos + d * sin, c * cos - a * sin, d * cos - b * sin];
+  }
+  const n = (v: number) => (Number.isInteger(v) ? v : v.toFixed(6));
+  return `matrix(${n(a)}, ${n(b)}, ${n(c)}, ${n(d)}, ${n(x * scale)}, ${n(y * scale)})`;
 }
 
 // ---------------------------------------------------------------- cropping
@@ -161,6 +197,7 @@ export function dragCrop(r: Rect, handle: Handle, dx: number, dy: number, ratio:
 
 export interface CopyParts {
   crop: boolean;
+  /** Quarter turns, flips and straightening. */
   rotation: boolean;
   /** The image's own brightness, colour and sharpness, or that it has none. */
   adjust: boolean;
@@ -178,24 +215,28 @@ export interface Edited {
  * the same area; others the largest area of the same ratio, around the same spot.
  */
 export function copyEdit(from: Edited, to: Edited, parts: CopyParts): Edit {
-  const next = parts.rotation ? { ...to.edit, rotate: from.edit.rotate, flip: from.edit.flip } : { ...to.edit };
+  let next: Edit = { ...to.edit };
+  if (parts.rotation) next = straightenTo({ ...next, rotate: from.edit.rotate, flip: from.edit.flip }, viewAngle(from.edit));
   if (parts.adjust) next.adjust = from.edit.adjust;
   if (!parts.crop) return next;
   if (!from.edit.crop) return { ...next, crop: null };
   const [fw, fh] = editedDimensions(from.width, from.height, { ...from.edit, crop: null });
   const [tw, th] = editedDimensions(to.width, to.height, { ...next, crop: null });
-  const v = toView(cropPixels(from.edit, from.width, from.height), from.width, from.height, from.edit);
+  const [fromW, fromH] = straightSize(from.width, from.height, from.edit);
+  const [toW, toH] = straightSize(to.width, to.height, next);
+  const v = toView(cropPixels(from.edit, fromW, fromH), fromW, fromH, from.edit);
   const sameShape = Math.abs((tw * fh) / (th * fw) - 1) < 0.005;
   const area = sameShape
     ? cropPixels({ ...NO_EDIT, crop: { x: v.x / fw, y: v.y / fh, w: v.w / fw, h: v.h / fh } }, tw, th)
     : fitRatio(v.w / v.h, tw, th, ((v.x + v.w / 2) / fw) * tw, ((v.y + v.h / 2) / fh) * th);
-  return withViewCrop(next, area, to.width, to.height);
+  return withViewCrop(next, area, toW, toH);
 }
 
 /** "Cropped to 1200×1200, rotated 90° right, mirrored" */
 export function describeEdit(e: Edit, w: number, h: number): string {
   const parts: string[] = [];
   if (e.crop) parts.push(t("cropped to {size}", { size: editedDimensions(w, h, e).join("×") }));
+  if (e.straighten) parts.push(t("straightened by {angle}°", { angle: formatNumber(viewAngle(e), 1) }));
   if (e.rotate === 180 && e.flip) parts.push(t("flipped top to bottom"));
   else {
     if (e.rotate) parts.push(e.rotate === 180 ? t("rotated 180°") : e.rotate === 90 ? t("rotated 90° right") : t("rotated 90° left"));

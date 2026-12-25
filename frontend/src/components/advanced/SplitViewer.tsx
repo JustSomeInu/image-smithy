@@ -11,6 +11,7 @@ import {
   isEdited,
   ratioValue,
   resizeCrop,
+  straightSize,
   toView,
   viewTransform,
   withViewCrop,
@@ -33,7 +34,8 @@ const DEBOUNCE_MS = 300;
 interface Props {
   item: QueueItem | null;
   settings: EncodeSettings;
-  onEdit: (e: Edit) => void;
+  /** Steps with the same `drag` in a row are undone together. */
+  onEdit: (e: Edit, drag?: string) => void;
   targets: EditTargets;
   disabled: boolean;
 }
@@ -67,6 +69,7 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
   const edit = item?.edit ?? NO_EDIT;
   const [cropState, setCropping] = useState<Cropping | null>(null);
   const [copyParts, setCopyParts] = useState<CopyParts | null>(null);
+  const [straightening, setStraightening] = useState(false);
   const cropping = disabled ? null : cropState;
 
   // Load the selected source once per selection.
@@ -141,6 +144,8 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
   const srcH = source?.height ?? 0;
   const shown = cropping ? { ...edit, crop: null } : edit;
   const [W, H] = editedDimensions(srcW, srcH, shown);
+  // The image the crop is measured on.
+  const [baseW, baseH] = straightSize(srcW, srcH, edit);
   // Room for the crop handles at the image's edges.
   const pad = cropping ? 24 : 0;
   const dpr = window.devicePixelRatio || 1;
@@ -186,8 +191,8 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
   };
 
   // Cropping.
-  const cropRect = toView(cropPixels(edit, srcW, srcH), srcW, srcH, edit);
-  const setCropRect = (r: Rect) => onEdit(withViewCrop(edit, r, srcW, srcH));
+  const cropRect = toView(cropPixels(edit, baseW, baseH), baseW, baseH, edit);
+  const setCropRect = (r: Rect) => onEdit(withViewCrop(edit, r, baseW, baseH));
   const cropRatio = cropping && ratioValue(cropping.key, cropping.tall, W, H);
   const startCrop = () => setCropping({ before: edit, ...(edit.crop ? guessRatio(cropRect) : { key: "free", tall: false }) });
   const cancelCrop = () => {
@@ -249,6 +254,8 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
           onStartCrop={startCrop}
           parts={copyParts}
           onParts={setCopyParts}
+          straightening={straightening}
+          onStraightening={setStraightening}
           crop={
             cropping && {
               rect: cropRect,
@@ -296,6 +303,16 @@ export function SplitViewer({ item, settings, onEdit, targets, disabled }: Props
               </div>
             </div>
           </>
+        )}
+        {source && straightening && !cropping && (
+          <div className="pointer-events-none" style={boxStyle}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <div key={n}>
+                <div className="absolute inset-x-0 h-px bg-text/35" style={{ top: `${(n * 100) / 6}%` }} />
+                <div className="absolute inset-y-0 w-px bg-text/35" style={{ left: `${(n * 100) / 6}%` }} />
+              </div>
+            ))}
+          </div>
         )}
         {source && cropping && (
           <div style={boxStyle}>

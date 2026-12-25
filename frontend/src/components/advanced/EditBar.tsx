@@ -1,9 +1,11 @@
-import { ArrowLeftRight, CaretsToAxisDashedHorizontal, CaretsToAxisDashedVertical, CopyCheck, Crop as CropIcon, RotateCcw, RotateCw, Undo2 } from "lucide-react";
+import { ArrowLeftRight, CaretsToAxisDashedHorizontal, CaretsToAxisDashedVertical, CopyCheck, Crop as CropIcon, DraftingCompass, RotateCcw, RotateCw, Undo2, X } from "lucide-react";
 import type { Edit } from "../../lib/types";
-import { RATIOS, describeEdit, isEdited, mirror, turn, type CopyParts, type RatioKey, type Rect } from "../../lib/edit";
+import { RATIOS, MAX_STRAIGHTEN, describeEdit, isEdited, mirror, straightenTo, turn, viewAngle, type CopyParts, type RatioKey, type Rect } from "../../lib/edit";
+import { formatNumber } from "../../lib/format";
 import { modHint } from "../../lib/shortcuts";
 import { Chip } from "../ui/Chip";
 import { NumberInput } from "../ui/NumberInput";
+import { Slider } from "../ui/Slider";
 import { Segmented } from "../ui/Segmented";
 import { t } from "../../lib/i18n";
 
@@ -24,7 +26,7 @@ export interface EditTargets {
 
 interface Props {
   edit: Edit;
-  onEdit: (e: Edit) => void;
+  onEdit: (e: Edit, drag?: string) => void;
   /** Upright size of the source image. */
   width: number;
   height: number;
@@ -35,6 +37,9 @@ interface Props {
   /** Which parts the open copy row copies; `null` while it is closed. */
   parts: CopyParts | null;
   onParts: (parts: CopyParts | null) => void;
+  /** Whether the straighten row is open. */
+  straightening: boolean;
+  onStraightening: (open: boolean) => void;
 }
 
 export interface CropTools {
@@ -50,8 +55,9 @@ export interface CropTools {
 const ICON = { size: 14, strokeWidth: 1.5 } as const;
 
 /** Crop, rotate and mirror tools above the preview. */
-export function EditBar({ edit, onEdit, width, height, disabled, targets, crop, onStartCrop, parts, onParts }: Props) {
+export function EditBar({ edit, onEdit, width, height, disabled, targets, crop, onStartCrop, parts, onParts, straightening, onStraightening }: Props) {
   const edited = isEdited(edit);
+  const angle = viewAngle(edit);
   const any = parts != null && (parts.crop || parts.rotation || parts.adjust);
 
   if (crop) {
@@ -120,6 +126,9 @@ export function EditBar({ edit, onEdit, width, height, disabled, targets, crop, 
         <button className="btn icon" disabled={disabled} title={t("Flip top to bottom")} aria-label={t("Flip top to bottom")} onClick={() => onEdit(mirror(edit, true))}>
           <CaretsToAxisDashedHorizontal {...ICON} />
         </button>
+        <button className="btn icon" disabled={disabled} aria-expanded={straightening} title={t("Straighten")} aria-label={t("Straighten")} onClick={() => onStraightening(!straightening)}>
+          <DraftingCompass {...ICON} className={straightening || edit.straighten ? "text-accent" : ""} />
+        </button>
         <span className="ml-auto flex items-center gap-1">
           <button className="btn icon ghost" disabled={disabled || !targets.canUndo} onClick={targets.onUndo} title={`${t("Undo the last edit")} (${modHint("Z")})`} aria-label={t("Undo the last edit")}>
             <Undo2 {...ICON} />
@@ -140,6 +149,17 @@ export function EditBar({ edit, onEdit, width, height, disabled, targets, crop, 
         </span>
       </div>
 
+      {straightening && (
+        <div className="mt-1.5 flex items-center gap-2 border-t border-line pt-1.5">
+          <span className="field-label mb-0 whitespace-nowrap">{t("Straighten")}</span>
+          <Slider label={t("Straighten")} min={-MAX_STRAIGHTEN} max={MAX_STRAIGHTEN} step={0.1} value={angle} disabled={disabled} onChange={(v) => onEdit(straightenTo(edit, v), "straighten")} />
+          <span className="num w-12 flex-none text-right text-[11.5px]">{angle > 0 ? "+" : ""}{formatNumber(angle, 1)}°</span>
+          <button className="btn icon ghost" disabled={disabled || !angle} title={t("Do not straighten")} aria-label={t("Do not straighten")} onClick={() => onEdit(straightenTo(edit, 0))}>
+            <X {...ICON} />
+          </button>
+        </div>
+      )}
+
       {parts && targets.all > 0 && (
         <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-line pt-1.5">
           <span className="field-label mr-1 mb-0">{t("Copy")}</span>
@@ -151,7 +171,7 @@ export function EditBar({ edit, onEdit, width, height, disabled, targets, crop, 
           >
             {t("Crop")}
           </Chip>
-          <Chip checked={parts.rotation} disabled={disabled} onChange={(v) => onParts({ ...parts, rotation: v })} title={t("Rotation and flips")}>
+          <Chip checked={parts.rotation} disabled={disabled} onChange={(v) => onParts({ ...parts, rotation: v })} title={t("Rotation, flips and straightening")}>
             {t("Rotation")}
           </Chip>
           <Chip checked={parts.adjust} disabled={disabled} onChange={(v) => onParts({ ...parts, adjust: v })} title={t("This image's own brightness, colors and sharpness")}>

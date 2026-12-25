@@ -192,7 +192,7 @@ function Row({ item: it, top, cols, compact, narrow, current, selected, running,
           )}
           {it.edit && (
             <span className="flex-none text-accent" role="img" aria-label={t("Edited")} title={describeEdit(it.edit, p?.width ?? 0, p?.height ?? 0)}>
-              {it.edit.crop || it.edit.rotate || it.edit.flip ? <Crop size={11} strokeWidth={1.5} /> : <SlidersHorizontal size={11} strokeWidth={1.5} />}
+              {it.edit.crop || it.edit.straighten || it.edit.rotate || it.edit.flip ? <Crop size={11} strokeWidth={1.5} /> : <SlidersHorizontal size={11} strokeWidth={1.5} />}
             </span>
           )}
         </span>

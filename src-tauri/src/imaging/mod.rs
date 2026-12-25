@@ -12,6 +12,7 @@ pub mod orientation;
 pub mod pipeline;
 pub mod probe;
 pub mod raw;
+pub mod straighten;
 pub mod watermark;
 
 use serde::{Deserialize, Serialize};

@@ -184,7 +184,7 @@ export const de: Record<string, string> = {
   Copy: "Übertragen",
   "Images of the same shape get the same area; others the largest area with the same ratio":
     "Bilder gleicher Form bekommen denselben Ausschnitt, andere den größten mit gleichem Seitenverhältnis",
-  "Rotation and flips": "Drehung und Spiegelung",
+  "Rotation, flips and straightening": "Drehung, Spiegelung und Geraderichten",
   Rotation: "Drehung",
   "This image's own brightness, colors and sharpness": "Helligkeit, Farben und Schärfe dieses Bildes",
   Colors: "Farben",
@@ -200,6 +200,9 @@ export const de: Record<string, string> = {
   Orig: "Orig.",
   "cropped to {size}": "zugeschnitten auf {size}",
   "flipped top to bottom": "vertikal gespiegelt",
+  "straightened by {angle}°": "um {angle}° gerade gerichtet",
+  Straighten: "Gerade richten",
+  "Do not straighten": "Nicht gerade richten",
   "rotated 180°": "um 180° gedreht",
   "rotated 90° right": "90° nach rechts gedreht",
   "rotated 90° left": "90° nach links gedreht",
