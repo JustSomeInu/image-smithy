@@ -2,6 +2,8 @@
 
 **Convert, shrink and clean up many pictures at once.** For macOS, Windows and Linux, in English and German.
 
+English · [Deutsch](README.de.md)
+
 ![Image Smithy](assets/screenshot.webp)
 
 ## What it does
@@ -58,6 +60,59 @@ Applications, or swap the `.AppImage`. Settings are kept.
 
 **Duplicates** finds photos that are almost the same, so the extra ones can be left out.
 
+## Settings explained
+
+**Simple** has everything for a quick conversion. **Advanced** shows the picture before and after, with all fine settings.
+
+### Simple
+
+| Setting | What it means |
+| --- | --- |
+| Preset | Ready-made settings: **Web Optimized**, **Maximum Compression**, **Social / Email 1080p**, **Lossless PNG Shrink** and **Remove Metadata Only**. Your own can be saved too. |
+| Format | **WebP** (at first) is small and opens in all current browsers. **AVIF** is smaller and slower. **JPEG** opens everywhere. **PNG** loses nothing and suits drawings and screenshots. **Original** keeps each file's format. |
+| Quality | **Web** (75), **Balanced** (82), **High** (92), or any number up to 100. Lower means smaller. **Lossless** changes no pixel. |
+| Fit under … KB | Lowers the quality of each picture until it is small enough. Empty means off. |
+| Max Size | The longest edge in pixels. Smaller pictures are never enlarged. |
+| Remove location & camera data | Removes place, date, camera and similar data. On at first. |
+| Auto improve | Gently corrects dull, dark or color-cast pictures. Off at first. |
+| Keep original if smaller | If converting made a file larger, the original is copied instead. On at first. |
+
+### Duplicates
+
+**Strict** finds only copies that look the same, **Normal** also finds more compressed or slightly changed ones,
+**Loose** also stronger edits. Pictures are only taken off the list, never deleted.
+
+### Advanced: one picture
+
+| Setting | What it means |
+| --- | --- |
+| Crop | Cut to a free shape, a ratio such as 16:9, or exact pixels. |
+| Rotate, flip, Straighten | Turn by 90°, mirror, or level a slanted photo by up to 15°. |
+| Hide | Boxes over faces, number plates or text: **Pixelate**, **Blur** or **Black**. Black is the safest for text. |
+| Copy | Passes the crop, rotation, colors or hidden areas on to other pictures. |
+
+### Advanced: panels
+
+| Setting | What it means |
+| --- | --- |
+| Re-encode pixels | For the format Original. Switched off, only the metadata is rewritten and the picture stays as it is. |
+| AVIF speed, bit depth | Slower makes smaller files. **10-bit** gives smoother color gradients. |
+| JPEG chroma subsampling | **4:2:0** (at first) is smallest, **4:4:4** keeps fine colored detail sharp. |
+| Progressive | JPEGs appear coarse first and then sharpen while loading. |
+| PNG optimization | From **0** (fast) to **6** (smallest). The picture stays the same. |
+| WebP mode | **Lossy** is small, **Lossless** changes nothing. |
+| JXL | JPEG XL: small and good, but few programs open it yet. |
+| Resize | By longest edge, by width and height, or in percent. **Allow Upscaling** also enlarges. |
+| Resampling filter | How pixels are recalculated. **Lanczos3** is the sharpest, **Nearest** suits pixel art. |
+| Adjust | Brightness, contrast, warmth, tint and sharpness, for all pictures or **Only this one**. Double-click resets a slider. |
+| Watermark | Text or a PNG logo on every picture, with position, size, opacity and margin. |
+| Metadata policy | **Strip All**, or **Strip GPS Only** to keep the camera data. **Preserve ICC Color Profile** keeps colors right and is on at first. |
+| Filename template | Builds names from `{name}`, `{ext}` (old file type), `{w}` and `{h}` (size), `{q}` (quality) and `{index}` (number). |
+| If the file exists | **Rename** adds a number, **Skip** leaves it out, **Overwrite** replaces an earlier result. Originals are never overwritten. |
+| Watch folder | Converts new pictures in a folder with the current settings. |
+| When finished | Play a sound, open the folder, or put the computer to sleep. All off at first. |
+| Updates | **Tell me about new versions** is off at first. |
+
 ## Privacy
 
 Everything happens on the computer; nothing is uploaded. If **Tell me about new versions** is turned on (it is off at first), the app asks GitHub once per start whether there is one.
@@ -78,7 +133,7 @@ cd src-tauri && cargo test && cargo clippy --all-targets -- -D warnings
 Set the version in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit, and push the tag `v<version>`.
 `.github/workflows/release.yml` stops if the two do not match. It builds the three files into a draft,
 adds `SHA256SUMS.txt` and publishes the release once every build has succeeded. Started by hand,
-the workflow only builds and keeps the files for a few days, without a release.
+the workflow only builds and tests; it keeps nothing.
 
 ## License
 
