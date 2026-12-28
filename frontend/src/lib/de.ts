@@ -40,6 +40,13 @@ export const de: Record<string, string> = {
   Cancel: "Abbrechen",
   Enter: "Eingabe",
   "Convert Batch": "Umwandeln",
+  "Send to {name}": "Senden an {name}",
+  "Sent to {name}": "Gesendet an {name}",
+  "Opens the converted images there": "Öffnet die umgewandelten Bilder dort",
+  "Only converted pictures can be sent": "Nur umgewandelte Bilder lassen sich senden",
+  "That app was not found. Open it once, then try again.": "Diese App wurde nicht gefunden. Einmal öffnen, dann erneut versuchen.",
+  "These are too many pictures to send at once": "Das sind zu viele Bilder auf einmal",
+  "{path} is no longer there.": "{path} ist nicht mehr da.",
   "Copies what went wrong, the app version and the system. File names are left out, nothing is sent.":
     "Kopiert den Fehler, die Version der App und das System. Dateinamen werden weggelassen, nichts wird gesendet.",
   Copied: "Kopiert",

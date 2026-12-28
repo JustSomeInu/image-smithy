@@ -9,7 +9,7 @@ import { NO_EDIT, copyEdit, type CopyParts } from "./lib/edit";
 import { only, selectRow, type SelectMods } from "./lib/selection";
 import { NOTHING, maySleep, onFinish, outcomeOf, playDone, type Outcome } from "./lib/finish";
 import { reportFacts } from "./lib/report";
-import { EMPTY_QUEUE, isConvertible, queueReducer } from "./lib/queue";
+import { EMPTY_QUEUE, convertedFiles, isConvertible, queueReducer } from "./lib/queue";
 import { useShortcuts } from "./lib/shortcuts";
 import { watermarkProblem, withWatermark } from "./lib/watermark";
 import { basename, dirname, fileStamp, formatBytes, formatDelta, formatMs, joinPath } from "./lib/format";
@@ -409,6 +409,20 @@ export default function App() {
     if (sleepAfter !== null && maySleep({ atEnd: sleepAfter, now: work.current, busy })) ipc.sleepNow().catch(fail);
   };
 
+  // --------------------------------------------------- send to another app
+  const [targets, setTargets] = useState<ipc.SendTarget[]>([]);
+  const converted = useMemo(() => (running ? [] : convertedFiles(queue.items)), [running, queue.items]);
+  useEffect(() => {
+    let current = true;
+    if (!converted.length) setTargets([]);
+    else ipc.sendTargets(converted).then((found) => current && setTargets(found), () => current && setTargets([]));
+    return () => {
+      current = false;
+    };
+  }, [converted]);
+  const send = (to: ipc.SendTarget) =>
+    ipc.sendTo(to.id, converted).then(() => notify(t("Sent to {name}", { name: to.name }), "ok"), fail);
+
   // ------------------------------------------------------------- shortcuts
   const moveSelection = (delta: number) => {
     if (!queue.items.length) return;
@@ -579,6 +593,8 @@ export default function App() {
           progress={progress}
           keepSmaller={config.keep_smaller_only}
           onKeepSmaller={(keep_smaller_only) => update({ keep_smaller_only })}
+          targets={targets}
+          onSend={send}
           onConvert={convertAll}
           onCancel={cancel}
         />

@@ -3,6 +3,7 @@
 //! Heavy work never runs on the async runtime: decoding and encoding happen in
 //! `spawn_blocking` on the app's own rayon pool.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -25,6 +26,7 @@ use crate::imaging::watermark;
 use crate::imaging::EncodeSettings;
 use crate::ocr;
 use crate::paths;
+use crate::suite;
 use crate::watch::Watch;
 
 pub const PROBE_EVENT: &str = "probe://result";
@@ -50,6 +52,8 @@ pub struct AppState {
     duplicates: Arc<duplicates::Cache>,
     /// The scan that may go on; any other one stops.
     duplicates_seq: Arc<AtomicU64>,
+    /// Files converted since the start, the only ones that are sent to other apps.
+    made: Mutex<HashSet<PathBuf>>,
 }
 
 impl AppState {
@@ -77,6 +81,7 @@ impl Default for AppState {
             copied: Default::default(),
             duplicates: Default::default(),
             duplicates_seq: Arc::new(AtomicU64::new(0)),
+            made: Default::default(),
         }
     }
 }
@@ -338,7 +343,7 @@ pub async fn start_batch(app: AppHandle, state: State<'_, AppState>, request: Ba
     let (abort, running, pool) = (state.abort.clone(), state.running.clone(), state.pool.clone());
     let emit: pipeline::Emit = Arc::new(move |event: &str, payload: Value| {
         if event == pipeline::PROGRESS_EVENT {
-            note_outputs(&app.state::<Watch>(), &payload);
+            note_outputs(&app.state::<Watch>(), &app.state::<AppState>().made, &payload);
         }
         let _ = app.emit(event, payload);
     });
@@ -347,11 +352,12 @@ pub async fn start_batch(app: AppHandle, state: State<'_, AppState>, request: Ba
     Ok(result.map_err(join_error)??)
 }
 
-/// Files written into a watched folder are not new pictures.
-fn note_outputs(watch: &Watch, progress: &Value) {
+/// Files written into a watched folder are not new pictures, and can be sent on.
+fn note_outputs(watch: &Watch, made: &Mutex<HashSet<PathBuf>>, progress: &Value) {
     for update in progress["updates"].as_array().into_iter().flatten() {
         if let (Some(path), Some(size)) = (update["out_path"].as_str(), update["out_bytes"].as_u64()) {
             watch.wrote(Path::new(path), size);
+            made.lock().unwrap_or_else(|e| e.into_inner()).insert(path.into());
         }
     }
 }
@@ -407,9 +413,60 @@ pub async fn error_report(error: String, files: Vec<String>, context: std::colle
     tokio::task::spawn_blocking(move || crate::report::build(&error, &files, &context)).await.map_err(join_error)
 }
 
+// ------------------------------------------------------- send to another app
+
+pub const APP_ID: &str = "img-forge";
+/// PDF Smithy, which makes pages of pictures.
+const SEND_TO: &str = "pdf-anvil";
+
+/// Longest list of file names one program can be started with; Windows allows 32,767 characters.
+const MAX_NAMES: usize = if cfg!(windows) { 30_000 } else { 200_000 };
+
+fn too_many(files: &[PathBuf]) -> bool {
+    files.iter().map(|f| f.as_os_str().len() + 3).sum::<usize>() > MAX_NAMES
+}
+
+#[derive(Serialize)]
+pub struct Target {
+    id: String,
+    name: String,
+}
+
+fn targets_in(dir: &Path, files: &[PathBuf]) -> Vec<Target> {
+    let found = suite::targets(dir, APP_ID, files).into_iter();
+    found.filter(|e| e.id == SEND_TO).map(|e| Target { id: e.id, name: e.name }).collect()
+}
+
+/// `files` as paths, if this app converted all of them.
+fn made(state: &AppState, files: &[String]) -> Option<Vec<PathBuf>> {
+    let made = state.made.lock().unwrap_or_else(|e| e.into_inner());
+    let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+    files.iter().all(|f| made.contains(f)).then_some(files)
+}
+
+/// The installed apps that converted pictures can be sent to.
+#[tauri::command]
+pub fn send_targets(state: State<'_, AppState>, files: Vec<String>) -> Vec<Target> {
+    match (suite_dir(), made(&state, &files)) {
+        (Some(dir), Some(files)) => targets_in(&dir, &files),
+        _ => Vec::new(),
+    }
+}
+
+#[tauri::command]
+pub fn send_to(state: State<'_, AppState>, target: String, files: Vec<String>) -> ApiResult<()> {
+    let files = made(&state, &files).ok_or_else(|| ApiError::new("Only converted pictures can be sent"))?;
+    let dir = suite_dir().filter(|d| targets_in(d, &files).iter().any(|t| t.id == target));
+    let dir = dir.ok_or_else(|| ApiError::new("That app was not found. Open it once, then try again."))?;
+    if too_many(&files) {
+        return Err(ApiError::new("These are too many pictures to send at once"));
+    }
+    suite::send(&dir, APP_ID, &target, &files).map_err(|e| ApiError::new(e.to_string()))
+}
+
 /// Where the apps leave notes for each other.
 pub fn suite_dir() -> Option<std::path::PathBuf> {
-    dirs::config_dir().map(|d| d.join(crate::suite::DIR))
+    dirs::config_dir().map(|d| d.join(suite::DIR))
 }
 
 /// The newest release, if it is newer than this app.
@@ -427,6 +484,23 @@ pub fn open_download_page() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pictures_go_to_pdf_smithy_if_it_opens_all_of_them() {
+        let tmp = tempfile::tempdir().unwrap();
+        for id in [APP_ID, SEND_TO, "cut-forge"] {
+            suite::register(tmp.path(), id, id, "1.0.0", &["jpg", "png"]).unwrap();
+        }
+        let ids = |files: &[&str]| {
+            let files: Vec<PathBuf> = files.iter().map(PathBuf::from).collect();
+            targets_in(tmp.path(), &files).into_iter().map(|t| t.id).collect::<Vec<_>>()
+        };
+        assert_eq!(ids(&["/p/a.jpg", "/p/b.PNG"]), [SEND_TO]);
+        assert!(ids(&["/p/a.jpg", "/p/b.webp"]).is_empty());
+        assert!(ids(&[]).is_empty());
+        assert!(!too_many(&["/p/a.jpg".into()]));
+        assert!(too_many(&vec![PathBuf::from("/p/a.jpg"); 20_000]));
+    }
 
     #[test]
     fn everything_a_batch_writes_is_known_to_the_watch_folder() {
@@ -449,7 +523,11 @@ mod tests {
         let pool = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
         pipeline::run_batch(request, Arc::new(AtomicBool::new(false)), &pool, emit).unwrap();
         let watch = Watch::default();
-        events.lock().unwrap().iter().for_each(|p| note_outputs(&watch, p));
+        let state = AppState::default();
+        events.lock().unwrap().iter().for_each(|p| note_outputs(&watch, &state.made, p));
+        let name = |f: &str| tmp.path().join(f).to_string_lossy().into_owned();
+        assert!(made(&state, &[name("a.jpg")]).is_some());
+        assert!(made(&state, &[name("a.jpg"), name("a.png")]).is_none(), "only what it wrote is sent on");
         assert!(watch.is_own(&tmp.path().join("a.jpg"), &crate::watch::sig(&tmp.path().join("a.jpg")).unwrap()));
         assert!(!watch.is_own(&source, &crate::watch::sig(&source).unwrap()));
     }

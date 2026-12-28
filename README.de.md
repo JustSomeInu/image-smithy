@@ -55,6 +55,7 @@ die `.AppImage` austauschen. Einstellungen bleiben erhalten.
 2. Format und Qualität wählen oder eine Voreinstellung. **Höchstens** hält jedes Bild unter einer Größe in KB.
 3. **Ort und Kamera entfernen** anlassen, wenn die Bilder weitergegeben werden.
 4. Mit einem Klick auf den Zielpfad einen Ordner wählen, dann **Umwandeln** drücken.
+5. **Senden an PDF Smithy** öffnet die umgewandelten Bilder dort als Seiten. Der Knopf erscheint bei JPEG und PNG, wenn PDF Smithy installiert ist und schon einmal geöffnet wurde.
 
 **Duplikate** findet fast gleiche Fotos, damit überzählige wegbleiben können.
 
