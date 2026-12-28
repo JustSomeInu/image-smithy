@@ -25,7 +25,7 @@ import { DropOverlay } from "./components/DropOverlay";
 import { ReportContext } from "./components/CopyReport";
 import { SleepCountdown } from "./components/SleepCountdown";
 import { Toast, type ToastData } from "./components/Toast";
-import { applyLanguage, saveLanguage, savedLanguage, t, tn, type Language } from "./lib/i18n";
+import { applyLanguage, saveLanguage, savedLanguage, storedLanguage, t, tn, type Language } from "./lib/i18n";
 
 const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "jfif", "webp", "gif", "bmp", "tif", "tiff", "ico", "dng", "heic", "jxl"];
 // Linux (GTK) file filters are case-sensitive; iPhones write `.HEIC`, cameras `.JPG`/`.DNG`.
@@ -58,6 +58,13 @@ export default function App() {
   const report = (error: string) => ipc.errorReport(error, queue.items.map((it) => it.path), reportFacts(config, queue.items));
   const closeToast = useCallback(() => setToast(null), []);
 
+  const [language, setLanguage] = useState(savedLanguage);
+  const chooseLanguage = useCallback((next: Language) => {
+    saveLanguage(next);
+    applyLanguage(next);
+    setLanguage(next);
+  }, []);
+
   // ---------------------------------------------------------------- config
   useEffect(() => {
     if (!ipc.isTauri()) {
@@ -65,17 +72,22 @@ export default function App() {
       return;
     }
     ipc.getConfig()
-      .then((stored) => setConfig(mergeConfig(stored)))
+      .then((stored) => {
+        setConfig(mergeConfig(stored));
+        // Smithy Hub may have restored another one.
+        const chosen = storedLanguage(stored);
+        if (chosen && chosen !== savedLanguage()) chooseLanguage(chosen);
+      })
       .catch(() => {})
       .finally(() => setLoaded(true));
     ipc.defaultOutDirName().then(setOutName).catch(() => {});
-  }, []);
+  }, [chooseLanguage]);
 
   useEffect(() => {
     if (!loaded || !ipc.isTauri()) return;
-    const t = setTimeout(() => ipc.putConfig(config).catch(fail), 400);
+    const t = setTimeout(() => ipc.putConfig({ ...config, language }).catch(fail), 400);
     return () => clearTimeout(t);
-  }, [config, loaded, fail]);
+  }, [config, language, loaded, fail]);
 
   const update = useCallback((patch: Partial<AppConfig>) => setConfig((c) => ({ ...c, ...patch })), []);
   // Only a real change turns the preset into "Custom" (controls may re-emit the current value).
@@ -108,14 +120,6 @@ export default function App() {
         closeToast();
       },
     });
-  };
-
-  // -------------------------------------------------------------- language
-  const [language, setLanguage] = useState(savedLanguage);
-  const chooseLanguage = (next: Language) => {
-    saveLanguage(next);
-    applyLanguage(next);
-    setLanguage(next);
   };
 
   // ---------------------------------------------------------------- events

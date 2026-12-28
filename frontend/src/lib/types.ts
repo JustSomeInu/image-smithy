@@ -286,7 +286,7 @@ export interface WhenDone {
   sleep: boolean;
 }
 
-/** Everything persisted to config.json. */
+/** Everything persisted to config.json, but for the language, which i18n.ts keeps too. */
 export interface AppConfig {
   mode: Mode;
   preset: string;
