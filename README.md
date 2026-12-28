@@ -12,6 +12,7 @@ English · [Deutsch](README.de.md)
   and JPEG XL (Advanced).
 - Removes the place, camera and other data stored in photos, unless told to keep them.
 - Fits pictures under a file size or a longest edge, and finds near-duplicates.
+- **Copy text** takes the words out of a picture, ready to paste: English, German and other languages in Latin letters.
 - "Auto improve" gently corrects dull, dark or color-cast pictures and leaves good ones alone.
 - Advanced: before/after view, crop, rotate and straighten, hide faces and number plates, brightness, contrast, white balance and sharpness
   for all pictures or one, watermark, file name patterns, a watched folder, and what happens when
@@ -57,6 +58,9 @@ Applications, or swap the `.AppImage`. Settings are kept.
 2. Choose a format and a quality, or a preset. **Fit under** keeps every picture below a size in KB.
 3. Leave **Remove location & camera data** on if the pictures will be shared.
 4. Click the output path to choose a folder, then press **Convert batch**.
+
+**Copy text**: click the text symbol next to a picture in the list, or use the button above the preview in
+Advanced. Cropped and hidden parts are left out. The first time, the text recognition is downloaded (10 MB, shared by the Smithy apps).
 
 **Duplicates** finds photos that are almost the same, so the extra ones can be left out.
 
@@ -115,7 +119,7 @@ Applications, or swap the `.AppImage`. Settings are kept.
 
 ## Privacy
 
-Everything happens on the computer; nothing is uploaded. If **Tell me about new versions** is turned on (it is off at first), the app asks GitHub once per start whether there is one.
+Everything happens on the computer; nothing is uploaded. The text recognition for **Copy text** is downloaded once, after a question. If **Tell me about new versions** is turned on (it is off at first), the app asks GitHub once per start whether there is one.
 
 ## For developers
 
@@ -139,3 +143,5 @@ the workflow only builds and tests; it keeps nothing.
 
 Copyright © 2026 JustSomeInu. Free software under the [GNU General Public License](LICENSE), version 3 or
 later. It comes without any warranty.
+
+The models behind **Copy text** are downloaded once, on first use, and are not part of the app: `ocrs` text detection (https://github.com/robertknight/ocrs) and PaddleOCR PP-OCRv5 Latin recognition (https://github.com/PaddlePaddle/PaddleOCR, Apache License 2.0, ONNX version from https://huggingface.co/monkt/paddleocr-onnx).

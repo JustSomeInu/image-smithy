@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CaretsToAxisDashedHorizontal, CaretsToAxisDashedVertical, CopyCheck, Crop as CropIcon, DraftingCompass, EyeOff, RotateCcw, RotateCw, Undo2, X } from "lucide-react";
+import { ArrowLeftRight, CaretsToAxisDashedHorizontal, CaretsToAxisDashedVertical, CopyCheck, Crop as CropIcon, DraftingCompass, EyeOff, Loader2, RotateCcw, RotateCw, ScanText, Undo2, X } from "lucide-react";
 import type { Edit, HideStyle } from "../../lib/types";
 import { RATIOS, MAX_STRAIGHTEN, describeEdit, isEdited, mirror, straightenTo, turn, viewAngle, type CopyParts, type RatioKey, type Rect } from "../../lib/edit";
 import { formatNumber } from "../../lib/format";
@@ -20,6 +20,9 @@ export interface EditTargets {
   edited: number;
   onCopy: (parts: CopyParts, scope: CopyScope) => void;
   onResetAll: () => void;
+  /** Copy the text in the image being shown. */
+  onCopyText: () => void;
+  reading: boolean;
   canUndo: boolean;
   onUndo: () => void;
 }
@@ -147,6 +150,9 @@ export function EditBar({ edit, onEdit, width, height, disabled, targets, crop, 
         </button>
         <button className="btn px-2" disabled={disabled} aria-expanded={tool === "hide"} title={t("Hide faces, number plates or text")} aria-label={t("Hide faces, number plates or text")} onClick={() => onTool(tool === "hide" ? null : "hide")}>
           <EyeOff {...ICON} className={tool === "hide" || edit.hide ? "text-accent" : ""} /> <span className="max-[1439px]:hidden">{t("Hide")}</span>
+        </button>
+        <button className="btn px-2" disabled={disabled || targets.reading} title={t("Copy the words in this picture")} aria-label={t("Copy text")} onClick={targets.onCopyText}>
+          {targets.reading ? <Loader2 {...ICON} className="spin" /> : <ScanText {...ICON} />} <span className="max-[1439px]:hidden">{t("Copy text")}</span>
         </button>
         <span className="ml-auto flex items-center gap-1">
           <button className="btn icon ghost" disabled={disabled || !targets.canUndo} onClick={targets.onUndo} title={`${t("Undo the last edit")} (${modHint("Z")})`} aria-label={t("Undo the last edit")}>

@@ -11,6 +11,8 @@
 - Liest PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, DNG, HEIC und JPEG XL. Schreibt WebP, AVIF, JPEG, PNG und JPEG XL (Erweitert).
 - Entfernt Ort, Kamera und andere Daten aus Fotos, wenn nichts anderes gewählt ist.
 - Bringt Bilder unter eine Dateigröße oder eine längste Kante und findet fast gleiche Bilder.
+- **Text kopieren** holt die Wörter aus einem Bild, bereit zum Einfügen: beim Bild in der Liste auf das Textsymbol klicken
+  oder in Erweitert den Knopf über der Vorschau nehmen. Beim ersten Mal wird die Texterkennung geladen (10 MB).
 - „Automatisch verbessern“ korrigiert flaue, dunkle oder farbstichige Bilder behutsam und lässt gute in Ruhe.
 - Erweitert: Ansicht vorher/nachher, zuschneiden, drehen und gerade richten, Gesichter und Kennzeichen verdecken,
   Helligkeit, Kontrast, Weißabgleich und Schärfe, Wasserzeichen, Muster für Dateinamen und ein überwachter Ordner.
@@ -111,7 +113,8 @@ die `.AppImage` austauschen. Einstellungen bleiben erhalten.
 
 ## Datenschutz
 
-Alles geschieht auf dem Computer, nichts wird hochgeladen. Ist **Neue Versionen melden** an (anfangs aus), fragt die
+Alles geschieht auf dem Computer, nichts wird hochgeladen. Die Texterkennung für **Text kopieren** wird einmal geladen,
+nach einer Rückfrage. Ist **Neue Versionen melden** an (anfangs aus), fragt die
 App GitHub einmal pro Start, ob es eine gibt.
 
 ## Lizenz

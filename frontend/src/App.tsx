@@ -260,6 +260,33 @@ export default function App() {
     });
   };
 
+  // ------------------------------------------------------------------ text
+  const [reading, setReading] = useState(false);
+  useEffect(() => {
+    if (!ipc.isTauri()) return;
+    const off = ipc.onTextProgress((n) => notify(t("Downloading the text recognition, only this once… {n}%", { n })));
+    return () => {
+      off.then((f) => f());
+    };
+  }, [notify]);
+  const copyText = async (item: QueueItem, download = false) => {
+    if (reading) return;
+    setReading(true);
+    try {
+      const lines = await ipc.copyText(item.path, item.edit, download);
+      lines ? notify(tn(lines, "Text copied (1 line)", "Text copied ({n} lines)"), "ok") : notify(t("No text found in the picture"));
+    } catch (e) {
+      if (!ipc.needsDownload(e)) fail(e);
+      else
+        notify(t("Copying text needs the text recognition, a single download of 10 MB. The pictures stay on this computer."), "info", {
+          label: t("Download"),
+          run: () => copyText(item, true),
+        });
+    } finally {
+      setReading(false);
+    }
+  };
+
   // ---------------------------------------------------------------- output
   const pickOutput = async () => {
     const dir = await open({ title: t("Output folder"), directory: true, multiple: false, defaultPath: config.output_dir ?? undefined });
@@ -468,6 +495,8 @@ export default function App() {
       selectedIds={selection.ids}
       onSelect={(id, mods: SelectMods) => setSelection((cur) => selectRow(cur, queue.items.map((it) => it.id), id, mods))}
       onRemove={(id) => removeItems(new Set([id]))}
+      onCopyText={copyText}
+      reading={reading}
       compact={compact}
       running={running}
       onAddFiles={addFiles}
@@ -530,6 +559,8 @@ export default function App() {
                   onResetAll: resetAllEdits,
                   canUndo: queue.undo.length > 0,
                   onUndo: undoEdit,
+                  onCopyText: () => selected && copyText(selected),
+                  reading,
                 }}
                 gpsCount={gpsCount}
                 watchStatus={watchStatus}

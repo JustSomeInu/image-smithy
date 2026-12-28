@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ClipboardPaste, Crop, EyeOff, ImagePlus, Loader2, SlidersHorizontal, X } from "lucide-react";
+import { ClipboardPaste, Crop, EyeOff, ImagePlus, Loader2, ScanText, SlidersHorizontal, X } from "lucide-react";
 import type { QueueItem, QueueSort, SortKey } from "../lib/types";
 import { describeEdit } from "../lib/edit";
 import { formatBytes, formatDelta, formatDims } from "../lib/format";
@@ -18,6 +18,9 @@ interface Props {
   selectedIds: ReadonlySet<string>;
   onSelect: (id: string, mods: SelectMods) => void;
   onRemove: (id: string) => void;
+  onCopyText: (item: QueueItem) => void;
+  /** The text of an image is being read. */
+  reading: boolean;
   compact: boolean;
   running: boolean;
   onAddFiles: () => void;
@@ -26,13 +29,13 @@ interface Props {
 }
 
 const ROW = 36;
-const COLS_FULL = "40px minmax(160px,1fr) 128px 104px 210px 92px 32px";
+const COLS_FULL = "40px minmax(160px,1fr) 128px 104px 210px 92px 58px";
 const COLS_COMPACT = "28px minmax(0,1fr) 52px 50px 80px";
 // One last column: the size change once converted, until then the status or privacy badge.
 const COLS_NARROW = "28px minmax(0,1fr) auto";
 
 /** Virtualized queue: 36px rows, 28×28 thumbnails, smooth with 5,000+ items. */
-export function QueueTable({ items, selectedId, selectedIds, onSelect, onRemove, compact, running, onAddFiles, sort, onSort }: Props) {
+export function QueueTable({ items, selectedId, selectedIds, onSelect, onRemove, onCopyText, reading, compact, running, onAddFiles, sort, onSort }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -109,6 +112,8 @@ export function QueueTable({ items, selectedId, selectedIds, onSelect, onRemove,
                   running={running}
                   onSelect={onSelect}
                   onRemove={onRemove}
+                  onCopyText={onCopyText}
+                  reading={reading}
                 />
               );
             })}
@@ -157,9 +162,12 @@ interface RowProps {
   running: boolean;
   onSelect: (id: string, mods: SelectMods) => void;
   onRemove: (id: string) => void;
+  onCopyText: (item: QueueItem) => void;
+  /** The text of an image is being read. */
+  reading: boolean;
 }
 
-function Row({ item: it, top, cols, compact, narrow, current, selected, running, onSelect, onRemove }: RowProps) {
+function Row({ item: it, top, cols, compact, narrow, current, selected, running, onSelect, onRemove, onCopyText, reading }: RowProps) {
   const p = it.probe;
   const ext = p?.format ? p.format.toUpperCase() : "";
   const delta = it.outBytes != null && p ? formatDelta(p.bytes, it.outBytes) : "";
@@ -241,17 +249,31 @@ function Row({ item: it, top, cols, compact, narrow, current, selected, running,
       )}
 
       {!compact && (
-        <button
-          className="btn icon ghost h-6 min-h-6 w-6 opacity-0 group-hover:opacity-100"
-          title={t("Remove from queue (Delete)")}
-          disabled={running}
-          onClick={(e) => {
-            e.stopPropagation();
-            onRemove(it.id);
-          }}
-        >
-          <X size={12} strokeWidth={1.5} />
-        </button>
+        <span className="flex gap-0.5">
+          <button
+            className="btn icon ghost h-6 min-h-6 w-6"
+            title={t("Copy the words in this picture")}
+            aria-label={t("Copy text")}
+            disabled={running || reading || !p || !!p.error}
+            onClick={(e) => {
+              e.stopPropagation();
+              onCopyText(it);
+            }}
+          >
+            {reading ? <Loader2 size={12} strokeWidth={1.5} className="spin" /> : <ScanText size={12} strokeWidth={1.5} />}
+          </button>
+          <button
+            className="btn icon ghost h-6 min-h-6 w-6 opacity-0 group-hover:opacity-100"
+            title={t("Remove from queue (Delete)")}
+            disabled={running}
+            onClick={(e) => {
+              e.stopPropagation();
+              onRemove(it.id);
+            }}
+          >
+            <X size={12} strokeWidth={1.5} />
+          </button>
+        </span>
       )}
     </div>
   );
