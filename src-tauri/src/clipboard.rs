@@ -38,6 +38,18 @@ pub fn read() -> ApiResult<Clip> {
     Ok(Clip::Picture(without_empty_alpha(image)))
 }
 
+/// Put text on the clipboard. On Linux it is handed out from here, for as long as `keep` holds on to it.
+pub fn write_text(keep: &mut Option<arboard::Clipboard>, text: String) -> ApiResult<()> {
+    let failed = |e: arboard::Error| match e {
+        arboard::Error::ClipboardOccupied => clipboard_error(e),
+        e => ApiError::new(format!("Can't write to the clipboard: {e}")),
+    };
+    if keep.is_none() {
+        *keep = Some(arboard::Clipboard::new().map_err(failed)?);
+    }
+    keep.as_mut().expect("opened above").set_text(text).map_err(failed)
+}
+
 fn clipboard_error(e: arboard::Error) -> ApiError {
     match e {
         arboard::Error::ContentNotAvailable => ApiError::with_code("There is no picture on the clipboard.", "empty"),

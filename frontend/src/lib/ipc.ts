@@ -44,6 +44,14 @@ export const expandPaths = (paths: string[]) => invoke<string[]>("expand_paths",
 
 export const pasteImages = (stamp: string) => invoke<Pasted>("paste_images", { stamp });
 
+/** Copies the text in an image; resolves to the number of lines. */
+export const copyText = (path: string, edit: Edit | undefined, download: boolean) => invoke<number>("copy_text", { path, edit, download });
+export const onTextProgress = (cb: (percent: number) => void): Promise<UnlistenFn> => listen<number>("text://progress", (e) => cb(e.payload));
+
+/** What reads the text has to be downloaded first. */
+export const needsDownload = (e: unknown) =>
+  !!e && typeof e === "object" && (e as ApiError).code === "download";
+
 export const probeFiles = (items: { id: string; path: string }[]) =>
   invoke<number>("probe_files", { items });
 

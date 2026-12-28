@@ -1,14 +1,10 @@
 ### New
 
-- The language can now be changed at the top right, in Simple too. Smithy Hub can set it for all apps at once.
-- Straighten a slanted photo by up to 15 degrees. The edges are cropped by themselves.
-- Hide faces, number plates or text: draw boxes over them in Advanced and pick squares, blur or black.
+- Copy text: takes the words out of a picture, ready to paste. Click the text symbol next to a picture in the list, or use the button above the preview in Advanced. The first time, the text recognition is downloaded (10 MB).
 
 ### Neu
 
-- Die Sprache lässt sich jetzt oben rechts ändern, auch in der einfachen Ansicht. Smithy Hub kann sie für alle Apps zusammen festlegen.
-- Schiefe Fotos um bis zu 15 Grad gerade richten. Die Ränder werden von selbst beschnitten.
-- Gesichter, Kennzeichen oder Text verdecken: in Erweitert Kästen darüberziehen, verpixelt, unscharf oder schwarz.
+- Text kopieren: holt die Wörter aus einem Bild, bereit zum Einfügen. In der Liste auf das Textsymbol neben dem Bild klicken oder in Erweitert den Knopf über der Vorschau nehmen. Beim ersten Mal wird die Texterkennung geladen (10 MB).
 
 <!-- end of news -->
 

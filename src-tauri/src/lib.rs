@@ -7,6 +7,7 @@ mod config;
 mod desktop;
 mod error;
 pub mod imaging;
+mod ocr;
 mod paths;
 mod report;
 #[allow(dead_code)]
@@ -54,6 +55,7 @@ pub fn run() {
             commands::open_download_page,
             commands::expand_paths,
             commands::paste_images,
+            commands::copy_text,
             commands::probe_files,
             commands::preview_source,
             commands::preview_encode,

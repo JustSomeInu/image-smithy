@@ -17,7 +17,7 @@ const EDGE = { ok: "var(--color-ok)", error: "var(--color-err)", info: "var(--co
 export function Toast({ toast, onClose }: { toast: ToastData | null; onClose: () => void }) {
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(onClose, toast.tone === "error" ? 15000 : 6000);
+    const t = setTimeout(onClose, toast.tone === "error" || toast.action ? 15000 : 6000);
     return () => clearTimeout(t);
   }, [toast, onClose]);
   if (!toast) return null;

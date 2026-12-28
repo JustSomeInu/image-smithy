@@ -23,10 +23,12 @@ use crate::imaging::pipeline::{self, BatchItem, BatchRequest, BatchSummary, Prev
 use crate::imaging::probe::{self, Source};
 use crate::imaging::watermark;
 use crate::imaging::EncodeSettings;
+use crate::ocr;
 use crate::paths;
 use crate::watch::Watch;
 
 pub const PROBE_EVENT: &str = "probe://result";
+pub const TEXT_EVENT: &str = "text://progress";
 pub const DUPLICATES_EVENT: &str = "duplicates://progress";
 
 struct PreviewCache {
@@ -43,6 +45,8 @@ pub struct AppState {
     preview_seq: Arc<AtomicU64>,
     /// Working copies of pasted pictures; created by the first paste.
     pasted: Arc<Mutex<Option<PastedDir>>>,
+    /// Hands out copied text.
+    copied: Arc<Mutex<Option<arboard::Clipboard>>>,
     duplicates: Arc<duplicates::Cache>,
     /// The scan that may go on; any other one stops.
     duplicates_seq: Arc<AtomicU64>,
@@ -70,6 +74,7 @@ impl Default for AppState {
             preview: Arc::new(Mutex::new(None)),
             preview_seq: Arc::new(AtomicU64::new(0)),
             pasted: Arc::new(Mutex::new(None)),
+            copied: Default::default(),
             duplicates: Default::default(),
             duplicates_seq: Arc::new(AtomicU64::new(0)),
         }
@@ -234,6 +239,41 @@ pub async fn preview_encode(
         pool.install(|| pipeline::preview_encode(&src, &edit.unwrap_or_default(), &settings, mark.as_ref(), &superseded)).map_err(|e| {
             if superseded() { ApiError::with_code("superseded by a newer preview", "stale") } else { ApiError::from(e) }
         })
+    })
+    .await
+    .map_err(join_error)?
+}
+
+// --------------------------------------------------------------------- text
+
+/// Copy the text in an image, with `edit` applied, and return the number of lines (0: there is
+/// none, and the clipboard is left alone). What reads it is downloaded the first time: without
+/// `download` this fails with code `download`, with it `text://progress` tells the percentage.
+#[tauri::command]
+pub async fn copy_text(app: AppHandle, state: State<'_, AppState>, path: String, edit: Option<Edit>, download: bool) -> ApiResult<usize> {
+    let (cache, copied) = (state.preview.clone(), state.copied.clone());
+    tokio::task::spawn_blocking(move || {
+        let failed = |e: std::io::Error| ApiError::new(e.to_string());
+        if !ocr::ready() {
+            if !download {
+                return Err(ApiError::with_code("The text recognition is not downloaded yet", "download"));
+            }
+            let mut shown = None;
+            ocr::download(|done, all| {
+                let percent = done * 100 / all.max(1);
+                if shown.replace(percent) != Some(percent) {
+                    let _ = app.emit(TEXT_EVENT, percent);
+                }
+            })
+            .map_err(failed)?;
+        }
+        let (src, _) = cached_source(&cache, Path::new(&path))?;
+        let text = ocr::read(&edit.unwrap_or_default().apply(&src.image)).map_err(failed)?;
+        let lines = text.lines().count();
+        if lines > 0 {
+            clipboard::write_text(&mut copied.lock().unwrap_or_else(|e| e.into_inner()), text)?;
+        }
+        Ok(lines)
     })
     .await
     .map_err(join_error)?

@@ -37,6 +37,8 @@ Image Smithy is a high-speed, offline-first batch image converter, compressor, r
 12. **Languages (`lib/i18n.ts`):** every text the user sees goes through `t("English")`, `tn` for one/many, or `msg` for constants translated later. German is in `lib/de.ts`; backend messages stay English in Rust and are recognized in `lib/messages.ts`. `npm test` fails on missing, unused or mismatching entries. Numbers and dates go through `lib/format.ts`; stored settings and error reports do not depend on the language.
 13. **Opened Files (`desktop.rs`):** from the file manager, the command line or a second start; they wait while a batch runs. `fileAssociations` in `tauri.conf.json` must match `SUPPORTED_EXTENSIONS` (tested). `suite.rs` is shared between several apps and copied unchanged: do not edit it here.
 
+14. **Copy Text (`ocr.rs`, the same file in Record Smithy; keep both the same):** the models of PDF Smithy, downloaded into the cache folder `forge-suite/ocr` for all apps and checked by SHA-256, and only after the user agreed (`copy_text` fails with code `download` until then). Only the operators the two models need are linked (`op_registry!`): a new model may need more. The picture is read with its edits, so hidden and cropped parts are left out. `cargo test --release --lib -- --ignored reads_a_real_picture` tries it on the file in `OCR_PICTURE`.
+
 ## UI / UX Design System (Strict Industrial Dark Mode)
 - **Color Palette:**
   - App Background: `#0B0D10`
