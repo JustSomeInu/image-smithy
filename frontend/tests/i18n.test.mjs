@@ -6,7 +6,7 @@ import { test } from "node:test";
 registerHooks({ resolve: (id, context, next) => next(/^\.\/\w+$/.test(id) ? `${id}.ts` : id, context) });
 const { de } = await import("../src/lib/de.ts");
 const { formatBytes, formatCoord, formatCount, formatDelta, formatTaken } = await import("../src/lib/format.ts");
-const { resolveLanguage, setLanguageForTest, t, tn } = await import("../src/lib/i18n.ts");
+const { resolveLanguage, storedLanguage, setLanguageForTest, t, tn } = await import("../src/lib/i18n.ts");
 const { tm } = await import("../src/lib/messages.ts");
 
 const root = new URL("../src/", import.meta.url);
@@ -35,6 +35,13 @@ test("every text has a German one, and none is left over", () => {
 test("German texts have the same placeholders", () => {
   const names = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
   for (const [en, german] of Object.entries(de)) assert.deepEqual(names(german), names(en), en);
+});
+
+test("a restored language is taken over, and none from an older file", () => {
+  assert.equal(storedLanguage({ language: "de" }), "de");
+  assert.equal(storedLanguage({ language: "auto" }), "auto");
+  assert.equal(storedLanguage({ language: "fr" }), null);
+  assert.equal(storedLanguage({}), null);
 });
 
 test("the language follows the system unless chosen", () => {

@@ -25,6 +25,12 @@ export function savedLanguage(): Language {
   return v === "en" || v === "de" ? v : "auto";
 }
 
+/** The choice in `config.json`, which Smithy Hub backs up. Older versions did not write one. */
+export function storedLanguage(config: Record<string, unknown>): Language | null {
+  const v = config.language;
+  return v === "auto" || v === "en" || v === "de" ? v : null;
+}
+
 export function applyLanguage(choice: Language, system = window.SMITHY_LANGUAGE || navigator.language): void {
   current = resolveLanguage(choice, system);
   document.documentElement.lang = current;
