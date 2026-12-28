@@ -57,6 +57,7 @@ Applications, or swap the `.AppImage`. Settings are kept.
 2. Choose a format and a quality, or a preset. **Fit under** keeps every picture below a size in KB.
 3. Leave **Remove location & camera data** on if the pictures will be shared.
 4. Click the output path to choose a folder, then press **Convert batch**.
+5. **Send to PDF Smithy** then opens the converted pictures there as pages. It appears for JPEG and PNG, when PDF Smithy is installed and has been opened once.
 
 **Duplicates** finds photos that are almost the same, so the extra ones can be left out.
 

@@ -1,7 +1,8 @@
-import { Play, Square } from "lucide-react";
+import { Play, Send, Square } from "lucide-react";
 import { formatBytes, formatDelta, formatNumber } from "../lib/format";
 import { modHint } from "../lib/shortcuts";
 import { Chip } from "./ui/Chip";
+import type { SendTarget } from "../lib/ipc";
 import { t } from "../lib/i18n";
 
 export interface Totals {
@@ -20,12 +21,15 @@ interface Props {
   progress: { finished: number; total: number } | null;
   keepSmaller: boolean;
   onKeepSmaller: (v: boolean) => void;
+  /** Apps the converted images can be sent to. */
+  targets: SendTarget[];
+  onSend: (to: SendTarget) => void;
   onConvert: () => void;
   onCancel: () => void;
 }
 
 /** Aggregate savings, Keep Smaller Only, and Convert / Cancel. */
-export function ActionFooter({ totals, running, cancelling, progress, keepSmaller, onKeepSmaller, onConvert, onCancel }: Props) {
+export function ActionFooter({ totals, running, cancelling, progress, keepSmaller, onKeepSmaller, targets, onSend, onConvert, onCancel }: Props) {
   const saved = totals.doneIn - totals.doneOut;
   const pct = progress && progress.total ? (progress.finished / progress.total) * 100 : 0;
   return (
@@ -36,7 +40,7 @@ export function ActionFooter({ totals, running, cancelling, progress, keepSmalle
         </div>
       )}
 
-      <div className="num flex min-w-0 items-baseline gap-2 text-[12px]">
+      <div className="num flex min-w-0 items-baseline gap-2 overflow-hidden whitespace-nowrap text-[12px]">
         <span className="field-label mb-0">{t("Input")}</span>
         <span className="text-text">{formatBytes(totals.doneIn || totals.queuedBytes)}</span>
         <span className="text-dim">→</span>
@@ -47,7 +51,7 @@ export function ActionFooter({ totals, running, cancelling, progress, keepSmalle
         <span className={saved >= 0 ? "text-ok" : "text-warn"}>
           {totals.doneOut ? `${formatBytes(Math.abs(saved))}${saved < 0 ? ` ${t("larger")}` : ""}` : "—"}
         </span>
-        {totals.doneOut > 0 && <span className={saved >= 0 ? "text-ok" : "text-warn"}>{formatDelta(totals.doneIn, totals.doneOut)}</span>}
+        {totals.doneOut > 0 && <span className={`${saved >= 0 ? "text-ok" : "text-warn"} ${targets.length ? "max-[1100px]:hidden" : ""}`}>{formatDelta(totals.doneIn, totals.doneOut)}</span>}
       </div>
 
       <div className="ml-auto flex items-center gap-3">
@@ -57,6 +61,14 @@ export function ActionFooter({ totals, running, cancelling, progress, keepSmalle
             <span className="ml-2 text-accent">{formatNumber(pct)}%</span>
           </span>
         )}
+        {!running &&
+          targets.map((to) => (
+            <button key={to.id} className="btn whitespace-nowrap" onClick={() => onSend(to)} title={t("Opens the converted images there")} aria-label={t("Send to {name}", { name: to.name })}>
+              <Send size={13} strokeWidth={1.5} />
+              <span className="max-[1200px]:hidden">{t("Send to {name}", { name: to.name })}</span>
+              <span className="min-[1201px]:hidden">{to.name}</span>
+            </button>
+          ))}
         <Chip
           checked={keepSmaller}
           onChange={onKeepSmaller}

@@ -35,7 +35,7 @@ Image Smithy is a high-speed, offline-first batch image converter, compressor, r
 10. **When Finished (`lib/finish.ts`):** the decision is pure and tested; sleep only after a batch without failures or cancelled images, after a 30 s countdown that ends as soon as anything new starts. Never call `suite::sleep_now` in a test.
 11. **Error Reports (`report.rs`):** English, made locally, only copied by the user. Paths and file names are replaced; the facts in `lib/report.ts` hold no names, folders or watermark text.
 12. **Languages (`lib/i18n.ts`):** every text the user sees goes through `t("English")`, `tn` for one/many, or `msg` for constants translated later. German is in `lib/de.ts`; backend messages stay English in Rust and are recognized in `lib/messages.ts`. `npm test` fails on missing, unused or mismatching entries. Numbers and dates go through `lib/format.ts`; stored settings and error reports do not depend on the language.
-13. **Opened Files (`desktop.rs`):** from the file manager, the command line or a second start; they wait while a batch runs. `fileAssociations` in `tauri.conf.json` must match `SUPPORTED_EXTENSIONS` (tested). `suite.rs` is shared between several apps and copied unchanged: do not edit it here.
+13. **Opened Files (`desktop.rs`):** from the file manager, the command line or a second start; they wait while a batch runs. `fileAssociations` in `tauri.conf.json` must match `SUPPORTED_EXTENSIONS` (tested). `suite.rs` is shared between several apps and copied unchanged: do not edit it here. `send_to` passes on only files this app converted (`AppState.made`), only to PDF Smithy, and only if it opens all of them.
 
 ## UI / UX Design System (Strict Industrial Dark Mode)
 - **Color Palette:**

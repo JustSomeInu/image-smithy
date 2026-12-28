@@ -40,7 +40,7 @@ pub fn run() {
         .setup(|app| {
             std::thread::spawn(|| clipboard::remove_stale(&paths::pasted_root()));
             if let Some(dir) = commands::suite_dir().filter(|_| !cfg!(debug_assertions)) {
-                let _ = suite::register(&dir, "img-forge", "Image Smithy", env!("CARGO_PKG_VERSION"), SUPPORTED_EXTENSIONS); // so that Smithy Hub finds it
+                let _ = suite::register(&dir, commands::APP_ID, "Image Smithy", env!("CARGO_PKG_VERSION"), SUPPORTED_EXTENSIONS); // so that Smithy Hub finds it
             }
             let cwd = std::env::current_dir().unwrap_or_default();
             desktop::open_files(app.handle(), suite::files_from_args(std::env::args_os().skip(1), &cwd, SUPPORTED_EXTENSIONS));
@@ -64,6 +64,8 @@ pub fn run() {
             commands::get_config,
             commands::put_config,
             commands::open_folder,
+            commands::send_targets,
+            commands::send_to,
             commands::default_out_dir_name,
             commands::sleep_now,
             commands::error_report,

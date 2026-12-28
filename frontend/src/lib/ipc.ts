@@ -71,6 +71,13 @@ export const startBatch = (request: BatchRequest) => invoke<BatchSummary>("start
 export const cancelBatch = () => invoke<boolean>("cancel_batch");
 export const getConfig = () => invoke<Record<string, unknown>>("get_config");
 export const putConfig = (config: unknown) => invoke<void>("put_config", { config });
+/** Other apps that converted files can be sent to. */
+export interface SendTarget {
+  id: string;
+  name: string;
+}
+export const sendTargets = (files: string[]) => invoke<SendTarget[]>("send_targets", { files });
+export const sendTo = (target: string, files: string[]) => invoke<void>("send_to", { target, files });
 export const openFolder = (path: string) => invoke<void>("open_folder", { path });
 export const defaultOutDirName = () => invoke<string>("default_out_dir_name");
 

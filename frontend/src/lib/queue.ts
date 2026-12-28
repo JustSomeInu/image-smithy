@@ -197,5 +197,9 @@ export function queueReducer(state: QueueState, action: QueueAction): QueueState
   }
 }
 
+/** What the queue's images were converted to, in the order shown. */
+export const convertedFiles = (items: QueueItem[]) =>
+  items.flatMap((it) => (it.outPath && (it.status === "done" || it.status === "kept") ? [it.outPath] : []));
+
 /** Items that can be sent to a batch (decoded fine). */
 export const isConvertible = (it: QueueItem) => it.status !== "probing" && it.status !== "invalid";
